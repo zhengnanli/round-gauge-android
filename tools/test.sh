@@ -1,0 +1,8 @@
+#!/bin/sh
+# Run the tests that need no phone. Needs Java 21.
+set -eu
+cd "$(dirname "$0")/.."
+java=app/src/main/java/dev/roundgauge/map
+javac -nowarn -encoding UTF-8 -d build/test $java/Route.java $java/GoogleLink.java test/*.java
+java -cp build/test RouteTest
+java -cp build/test LinkTest

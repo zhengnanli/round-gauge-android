@@ -1,0 +1,144 @@
+package dev.roundgauge.map;
+
+import java.util.List;
+import java.util.Locale;
+
+/** A route and where the car is on it. Plain Java, so that it can be tested on the desktop (test/RouteTest.java). */
+public final class Route {
+    /** A change of direction. from, to: points of the line until the next one. */
+    public static final class Step {
+        public final int type, from, to; // type: https://valhalla.github.io/valhalla/api/turn-by-turn/api-reference/
+        public final double seconds;
+        public final String text, street, early, late; // early, late: to say before the turn
+        public Step(int type, int from, int to, double seconds, String text, String street, String early, String late) {
+            this.type = type; this.from = from; this.to = to; this.seconds = seconds;
+            this.text = text; this.street = street; this.early = early; this.late = late;
+        }
+    }
+
+    static final double OFF_ROUTE_M = 40, ARRIVED_M = 25;
+    private static final int OFF_FIXES = 3;
+
+    public final double[] lat, lon;
+    public final List<Step> steps;
+    public boolean tolls;
+    private final double[] along; // meters from the start to each point
+
+    // Where the car is
+    public double done, toStep, left, secondsLeft; // meters; toStep: to the start of the next step
+    public double onLat, onLon, onBearing;         // on the line
+    public int step;                               // the one that comes next; steps.size(): none
+    public boolean arrived, near = true;           // near: the last position was on the line
+    private int leg, off;
+
+    public Route(double[] lat, double[] lon, List<Step> steps) {
+        this.lat = lat;
+        this.lon = lon;
+        this.steps = steps;
+        along = new double[lat.length];
+        for (int i = 1; i < lat.length; i++) along[i] = along[i - 1] + meters(lat[i - 1], lon[i - 1], lat[i], lon[i]);
+        place(0, 0);
+    }
+
+    public double length() { return along[along.length - 1]; }
+    public double metersAt(int point) { return along[point]; }
+
+    static double meters(double lat1, double lon1, double lat2, double lon2) {
+        return Math.hypot((lat2 - lat1) * 111195, (lon2 - lon1) * 111195 * Math.cos(Math.toRadians((lat1 + lat2) / 2)));
+    }
+
+    /** Follows the car. Returns false when it has left the route: then ask for a new one. accuracy: of the position, in meters. */
+    public boolean moved(double carLat, double carLon, double accuracy) {
+        // Look back a little and ahead 500 m first, so that a route that crosses itself does not jump; then everywhere.
+        double[] best = nearest(carLat, carLon, Math.max(0, done - 50), done + 500);
+        final double most = OFF_ROUTE_M + Math.min(accuracy, 40);
+        if (best[0] > most) {
+            double[] all = nearest(carLat, carLon, 0, length());
+            if (all[0] < most / 2) best = all;
+        }
+        near = best[0] <= most;
+        if (!near) return ++off < OFF_FIXES;
+        off = 0;
+        place((int) best[1], best[2]);
+        return true;
+    }
+
+    /** Distance, leg, and part of the leg. */
+    private double[] nearest(double carLat, double carLon, double from, double to) {
+        double[] best = {1e9, leg, 0};
+        final double kx = 111195 * Math.cos(Math.toRadians(carLat)), ky = 111195;
+        for (int i = 0; i + 1 < lat.length && along[i] <= to; i++) {
+            if (along[i + 1] < from) continue;
+            double ax = (lon[i] - carLon) * kx, ay = (lat[i] - carLat) * ky, dx = (lon[i + 1] - lon[i]) * kx, dy = (lat[i + 1] - lat[i]) * ky;
+            double l = dx * dx + dy * dy, t = l == 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l));
+            double d = Math.hypot(ax + t * dx, ay + t * dy);
+            if (d < best[0]) best = new double[]{d, i, t};
+        }
+        return best;
+    }
+
+    private void place(int i, double t) {
+        leg = i;
+        done = along[i] + t * (along[i + 1] - along[i]);
+        onLat = lat[i] + t * (lat[i + 1] - lat[i]);
+        onLon = lon[i] + t * (lon[i + 1] - lon[i]);
+        onBearing = bearing(i);
+        left = length() - done;
+        arrived = left < ARRIVED_M;
+        step = 0;
+        while (step < steps.size() && along[steps.get(step).from] <= done) step++;
+        toStep = step < steps.size() ? along[steps.get(step).from] - done : 0;
+        secondsLeft = 0;
+        for (int k = step; k < steps.size(); k++) secondsLeft += steps.get(k).seconds;
+        if (step > 0) {
+            Step now = steps.get(step - 1);
+            double all = along[now.to] - along[now.from];
+            if (all > 0) secondsLeft += now.seconds * Math.max(0, along[now.to] - done) / all;
+        }
+    }
+
+    /** Latitude, longitude and bearing some meters after the start. */
+    public double[] at(double meters) {
+        int i = java.util.Arrays.binarySearch(along, Math.max(0, Math.min(length(), meters)));
+        i = Math.max(0, Math.min(along.length - 2, i < 0 ? -i - 2 : i));
+        while (i + 2 < along.length && along[i + 1] == along[i]) i++;
+        double l = along[i + 1] - along[i], t = l == 0 ? 0 : Math.max(0, Math.min(1, (meters - along[i]) / l));
+        return new double[]{lat[i] + t * (lat[i + 1] - lat[i]), lon[i] + t * (lon[i + 1] - lon[i]), bearing(i)};
+    }
+
+    private double bearing(int i) {
+        return (Math.toDegrees(Math.atan2((lon[i + 1] - lon[i]) * Math.cos(Math.toRadians(lat[i])), lat[i + 1] - lat[i])) + 360) % 360;
+    }
+
+    /** What to show and say next. The last step is the arrival. */
+    public Step next() { return step < steps.size() ? steps.get(step) : steps.get(steps.size() - 1); }
+
+    /** Rounded as on road signs. */
+    public static String distance(double m, boolean miles) {
+        if (miles) {
+            double mi = m / 1609.344;
+            if (mi < 0.19) return Math.max(0, Math.round(m / 0.3048 / 50) * 50) + " ft";
+            return String.format(Locale.US, mi < 10 ? "%.1f mi" : "%.0f mi", mi);
+        }
+        if (m < 1000) return Math.max(0, m < 100 ? Math.round(m / 10) * 10 : Math.round(m / 50) * 50) + " m";
+        return String.format(Locale.US, m < 10000 ? "%.1f km" : "%.0f km", m / 1000);
+    }
+
+    /** Six decimals, latitude first (the coding of Valhalla). */
+    static double[][] line(String s) {
+        double[] lat = new double[s.length() / 2 + 1], lon = new double[s.length() / 2 + 1];
+        int n = 0;
+        long[] v = new long[2];
+        for (int i = 0; i < s.length(); n++) {
+            for (int k = 0; k < 2; k++) {
+                long bits = 0;
+                int shift = 0, c;
+                do { c = s.charAt(i++) - 63; bits |= (long) (c & 31) << shift; shift += 5; } while (c >= 32);
+                v[k] += (bits & 1) == 1 ? ~(bits >> 1) : bits >> 1;
+            }
+            lat[n] = v[0] / 1e6;
+            lon[n] = v[1] / 1e6;
+        }
+        return new double[][]{java.util.Arrays.copyOf(lat, n), java.util.Arrays.copyOf(lon, n)};
+    }
+}

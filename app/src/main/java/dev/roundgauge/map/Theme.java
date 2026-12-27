@@ -1,0 +1,59 @@
+package dev.roundgauge.map;
+
+/** The colors of the map and of the panels on it. Vice, Night and Day look like the styles of the gauge (its main/map.c). */
+final class Theme {
+    static final Theme[] ALL = {
+        new Theme("Vice", false, "1d0b3a 241046 0e4a50 26104a 321659 0e5a5c 12a5b8 8a5cc0 ff9ad5 5a3a86 12052a", "5b2a86 7d3797 9b3fa8 c04ab4 e058b4 ffa04f ffc24f",
+                "3a1866 7a2a8c ff6ac8", "40f4ff ffe3f6 ffffff ffd76a", "1a0b36 ffffff cdb9e8 ff3fa4 3a1866 d93a92 ff7a50"),
+        new Theme("Night", false, "10161f 141c26 17331f 151d28 1c2735 17402a 1a5f9e 4a6078 8aa4c0 3a4654 080c12", "2c3a4a 3a4b5f 4a5f78 5f7894 7890b0 d99a45 ffb040",
+                "1e2a38 2c3d52 5a7898", "4ade80 dbe7f5 ffffff ffd48a", "141c28 ffffff a9bace 2f80ed 26364a 2563c8 3b9ae8"),
+        new Theme("Day", true, "f1efe8 ebe8d8 c3dfb0 e9e5dc e6dccf bfe0ac 8cc8ea a89cc0 8a78a8 b5b0a8 bdb6aa", "ffffff ffffff ffffff fff3c0 ffe48c ffc46a ff9f4a",
+                "dcd5c9 cfc6b8 b8ac9c", "1766ff 3a3a3a 303030 553a2a", "ffffff 1d2430 5b6678 1766ff e6ebf4 1766ff 27a0ff"),
+        new Theme("Sunset", false, "2b1226 33172a 3a3324 361730 43203a 4a4028 7a3b6e b0607a ffb08a 6e3a50 190914", "6a2f4a 8a3b50 a84a52 c95c50 e8764c ff9a48 ffc861",
+                "4a1e3c 8c3a4c ff8a5a", "7df9e9 ffe6d6 ffffff ffd08a", "26101f ffffff e6bfc4 ff6b4a 4a2036 c93a5c ff8a3c"),
+        new Theme("Forest", false, "0f1f18 14271d 1d4429 15291f 1f382b 23552f 2b7f86 5f8a6a b8d8a0 3c5a48 07110c", "2c4a3a 3a5f48 4c7a58 6a9a62 94b866 d8b850 f4d35e",
+                "1f3a2c 33604a 8ac08a", "ff8adf e2f4e0 ffffff f4e2a0", "10241b ffffff b4d2be 3fae6a 24483a 2a8a58 8ab840"),
+        new Theme("Ocean", false, "0a1c2e 0e2438 12403f 0f2740 173552 14504a 1583b0 4a86b0 8ad4f0 2f5575 04101c", "1f4a6c 296088 3678a0 4694b8 62b4d0 ffb454 ffd166",
+                "143a5a 22648c 7ad8f0", "ff7ac0 dcf2ff ffffff ffe0a0", "0b2238 ffffff a8cbe2 14a3c7 1b4666 0f7fb0 2cc4c0"),
+        new Theme("Paper", true, "f3e8d2 eee0c4 cdd0a0 ecdfc6 e6d3b4 c4cb98 a3bfb8 a08868 7a5c3c b09a7c a89070", "fbf5e6 fbf5e6 f6e6c0 efd09a e4b478 d08c50 b8643a",
+                "e0cda8 cdb58c a88c64", "9b1c4a 4a3420 3c2a1a 6a2c14", "fbf4e4 3c2a1a 806848 b8643a e8d8b8 a34a2a cf8a44"),
+        new Theme("Mono", false, "121212 171717 1d211d 181818 222222 1f251f 2f363c 5a5a5a a8a8a8 3a3a3a 000000", "333333 444444 585858 707070 909090 b8b8b8 e4e4e4",
+                "242424 3a3a3a 8a8a8a", "ffd400 e8e8e8 ffffff ffffff", "181818 ffffff b0b0b0 ffd400 303030 505050 8a8a8a"),
+    };
+
+    final String name;
+    final boolean light;
+    final String ground, farm, wood, town, campus, park, water, state, country, rail, rim; // of the map, #rrggbb
+    final String[] roads, houses;                                                          // service to motorway; low to high
+    final String route, street, place, city;                                               // the line, and the names
+    final int panel, ink, soft, accent, chip, from, to;                                    // of the panels; from, to: the buttons
+    final int onAccent;
+
+    private Theme(String name, boolean light, String map, String roads, String houses, String lines, String panels) {
+        this.name = name;
+        this.light = light;
+        String[] m = hex(map), l = hex(lines), p = panels.split(" ");
+        ground = m[0]; farm = m[1]; wood = m[2]; town = m[3]; campus = m[4]; park = m[5]; water = m[6]; state = m[7]; country = m[8]; rail = m[9]; rim = m[10];
+        this.roads = hex(roads);
+        this.houses = hex(houses);
+        route = l[0]; street = l[1]; place = l[2]; city = l[3];
+        panel = color(p[0], 0xF2); ink = color(p[1], 255); soft = color(p[2], 255); accent = color(p[3], 255); chip = color(p[4], 0xF0); from = color(p[5], 255); to = color(p[6], 255);
+        onAccent = name.equals("Mono") ? 0xFF000000 : 0xFFFFFFFF;
+    }
+
+    static Theme named(String name) {
+        for (Theme t : ALL) if (t.name.equals(name)) return t;
+        return ALL[0];
+    }
+
+    int color(String hash) { return color(hash.substring(1), 255); }
+    /** Around the names */
+    String halo() { return light ? "#ffffff" : rim; }
+
+    private static int color(String s, int alpha) { return alpha << 24 | Integer.parseInt(s, 16); }
+    private static String[] hex(String s) {
+        String[] all = s.split(" ");
+        for (int i = 0; i < all.length; i++) all[i] = "#" + all[i];
+        return all;
+    }
+}
