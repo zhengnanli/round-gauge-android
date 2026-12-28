@@ -79,7 +79,7 @@ files on its SD card.
 ## With the gauge
 
 The app finds the gauge over Bluetooth. The menu shows the connection. The gauge takes the roads from its SD card. Where the
-card has no map, the app sends them. During navigation the gauge also shows the route, the next turn, its lanes and its exit. It takes the units, the theme, the scale, the clock and your home from the phone. When the fuel is low, a tap on the gauge starts the way to a gas station. The messages are described in
+card has no map, the app sends them. During navigation the gauge also shows the route, the next turn, its lanes and its exit. It takes the units, the theme, the scale, the clock and your home from the phone. When the fuel is low, a tap on the gauge starts the way to a gas station. "Demo on the gauge" in the menu starts and stops its demo, a simulated drive in San Francisco. The phone counts down with the gauge and shows the same drive at the same time. The messages are described in
 [`main/map.h`](https://github.com/zhengnanli/round-gauge/blob/main/main/map.h) of the gauge.
 
 Some phones stop an app soon after they are locked. The app asks once for permission to go on; without it the map on

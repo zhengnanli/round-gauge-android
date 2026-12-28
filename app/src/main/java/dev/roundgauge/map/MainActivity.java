@@ -93,7 +93,8 @@ public class MainActivity extends Activity {
     private List<Route> offered = List.of();
     private boolean overview; // all routes are on the screen until Start
     private Button begin, end;
-    private Button demo, units, battery, homeButton, mute, north;
+    private boolean showsDemo; // the drive of the gauge
+    private Button demo, gaugeDemo, units, battery, homeButton, mute, north;
     private ImageButton here;
 
     @Override protected void onCreate(Bundle b) {
@@ -847,6 +848,8 @@ public class MainActivity extends Activity {
         menu.addView(units, buttonSize());
         demo = main("", v -> { if (GaugeService.demo != null) start(null); else start(GaugeService.route != null ? GaugeService.ROUTE : DEMO_ROUTE); menuBox.setVisibility(View.GONE); setFollow(true); });
         menu.addView(demo, buttonSize());
+        gaugeDemo = main("", v -> { if (GaugeService.running != null) GaugeService.running.showOnGauge(!GaugeService.gaugeShows()); menuBox.setVisibility(View.GONE); });
+        menu.addView(gaugeDemo, buttonSize());
         menu.addView(main("Drives", v -> showDrives()), buttonSize());
         menu.addView(main("Music and calls on the gauge", v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))), buttonSize());
         menu.addView(main("Offline maps", v -> { menuShown = true; showMaps(); }), buttonSize());
@@ -1198,7 +1201,11 @@ public class MainActivity extends Activity {
                 : GaugeService.problem.isEmpty() && f != null && !GaugeService.onMap && !onlineShown ? "The phone has no map of this area" : GaugeService.problem;
         if (!problem.equals(shownProblem)) { shownProblem = problem; problemAt = SystemClock.elapsedRealtime(); }
         if (!GaugeService.problem.isEmpty() && SystemClock.elapsedRealtime() - problemAt > 10000) GaugeService.problem = problem = "";
-        if (f == null && GaugeService.running != null) problem = "Waiting for the position";
+        boolean shows = GaugeService.GAUGE.equals(GaugeService.demo);
+        if (shows && !showsDemo) { show(menuBox, false); setFollow(true); }
+        showsDemo = shows;
+        if (shows && GaugeService.showIn > 0) problem = "The demo starts in " + GaugeService.showIn;
+        else if (f == null && GaugeService.running != null) problem = "Waiting for the position";
         else if (r != null || problem.isEmpty()) problem = GaugeService.running == null || GaugeService.sure() ? "" : "Waiting for GPS: the position is not exact";
         show(note, !problem.isEmpty());
         set(note, problem);
@@ -1219,7 +1226,10 @@ public class MainActivity extends Activity {
         set(link, GaugeService.linkState);
         set(mapFrom, GaugeService.mapState);
         set(units, miles ? "Units: miles" : "Units: kilometers");
+        show(demo, !shows);
         set(demo, GaugeService.demo != null ? "Stop the demo drive" : r != null ? "Demo drive on this route" : "Demo drive in San Francisco");
+        show(gaugeDemo, GaugeService.running != null && GaugeService.running.gaugeReady());
+        set(gaugeDemo, GaugeService.gaugeShows() ? "Stop the demo on the gauge" : "Demo on the gauge");
     }
 
     private void find(String text) {

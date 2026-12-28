@@ -264,6 +264,31 @@ public final class Route {
         return String.format(Locale.US, m < 10000 ? "%.1f km" : "%.0f km", m / 1000);
     }
 
+    /** The route of the demo of the gauge, from its file: latitude, longitude, m/s, and at a turn its way and the street that follows */
+    public static Route read(Iterable<String> lines, String goal) {
+        java.util.List<double[]> at = new java.util.ArrayList<>();
+        java.util.List<String[]> turns = new java.util.ArrayList<>(); // point, way, street
+        for (String l : lines) {
+            if (l.isEmpty() || l.charAt(0) == '#') continue;
+            String[] c = l.split(" ", 5);
+            if (c.length == 5) turns.add(new String[]{"" + at.size(), c[3], c[4]});
+            at.add(new double[]{Double.parseDouble(c[0]), Double.parseDouble(c[1])});
+        }
+        double[] lat = at.stream().mapToDouble(p -> p[0]).toArray(), lon = at.stream().mapToDouble(p -> p[1]).toArray();
+        turns.add(new String[]{"" + (at.size() - 1), "", goal});
+        java.util.List<Step> steps = new java.util.ArrayList<>();
+        for (int i = 0; i < turns.size(); i++) {
+            String way = turns.get(i)[1], street = turns.get(i)[2];
+            int from = Integer.parseInt(turns.get(i)[0]), to = i + 1 < turns.size() ? Integer.parseInt(turns.get(i + 1)[0]) : from;
+            double meters = 0;
+            for (int k = from; k < to; k++) meters += meters(lat[k], lon[k], lat[k + 1], lon[k + 1]);
+            boolean end = way.isEmpty();
+            String text = end ? "Arrive at " + street : (way.equals("L") ? "Turn left onto " : way.equals("R") ? "Turn right onto " : "Drive on ") + street;
+            steps.add(new Step(end ? 4 : way.equals("L") ? 15 : way.equals("R") ? 10 : 1, from, to, meters / 20, text, end ? "" : street, text, end ? "You have arrived at " + street : text));
+        }
+        return new Route(lat, lon, steps);
+    }
+
     /** Six decimals, latitude first (the coding of Valhalla). */
     static double[][] line(String s) {
         double[] lat = new double[s.length() / 2 + 1], lon = new double[s.length() / 2 + 1];

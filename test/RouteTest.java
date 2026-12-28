@@ -28,7 +28,18 @@ public class RouteTest {
         return near(la, lat, 1 / 111195.0) && near(lo, lon, 1.2 / 111195.0);
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
+        // The demo of the gauge: the same places as in its main/demo.c, and all turns
+        Route demo = Route.read(java.nio.file.Files.readAllLines(java.nio.file.Path.of("app/src/main/assets/san_francisco.txt")), "The Marina");
+        check(near(demo.length(), 3405, 10) && demo.steps.size() == 6, "demo route");
+        java.util.List<String> told = new java.util.ArrayList<>();
+        for (int part = 0; part <= 65535; part += 300) {
+            double[] p = demo.at(part / 65535.0 * demo.length());
+            check(demo.moved(p[0], p[1], 0, Double.NaN) && near(demo.done, part / 65535.0 * demo.length(), 1), "demo at " + part);
+            if (!demo.arrived && (told.isEmpty() || !told.get(told.size() - 1).equals(demo.next().text))) told.add(demo.next().text);
+        }
+        check(demo.arrived && told.equals(List.of("Turn right onto Divisadero Street", "Turn right onto Marina Boulevard", "Turn right onto Laguna Street", "Turn right onto US 101 North", "Arrive at The Marina")), "demo turns " + told);
+
         // 1 km north, then 1 km east, then back west on the same street for 500 m
         final double k = 1 / 111195.0, e = k / Math.cos(Math.toRadians(33));
         double[] lat = {33, 33 + 1000 * k, 33 + 1000 * k, 33 + 1000 * k}, lon = {-87, -87, -87 + 1000 * e, -87 + 500 * e};

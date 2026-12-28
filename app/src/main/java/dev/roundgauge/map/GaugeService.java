@@ -25,7 +25,7 @@ import java.util.concurrent.Executors;
 public class GaugeService extends Service implements GaugeLink.Listener {
     private static final String TAG = "RoundGauge";
     static final String REPLAY = "drive:"; // and the name of a file of Drives
-    static final String DEMO = "demo", KMH = "kmh", WRONG = "wrong", STOP = "stop", ROUTE = "route"; // ROUTE: a demo drive along the route on the screen
+    static final String DEMO = "demo", KMH = "kmh", WRONG = "wrong", STOP = "stop", ROUTE = "route", GAUGE = "gauge"; // GAUGE: the drive that the demo of the gauge shows. ROUTE: a demo drive along the route on the screen
     static volatile GaugeService running;
     static volatile String linkState = "Stopped", mapState = "";
     static volatile String demo; // null: the real position
@@ -38,7 +38,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     static volatile boolean onMap = true; // the phone has the map of this place
     static volatile String goal = "", problem = ""; // the name of the destination; why there is no route
 
-    private static final int POSITION = 1, TILE = 2, ROAD = 5, TURN = 3, ARROW = 4, CLOCK = 7, HOME = 8, LINE = 9, COLORS = 10, DATE = 11, LIMIT = 12, LANES = 13, NOTE = 14, ZOOM = 15, MEASURES = 16; // main/map.h of the gauge
+    private static final int POSITION = 1, TILE = 2, ROAD = 5, TURN = 3, ARROW = 4, CLOCK = 7, HOME = 8, LINE = 9, COLORS = 10, DATE = 11, LIMIT = 12, LANES = 13, NOTE = 14, ZOOM = 15, MEASURES = 16, SHOW = 17; // main/map.h of the gauge
     static final int ARRIVED = 1, AREA = 2, MUSIC = 3, CALL = 4; // note_t in main/gauge.h of the gauge
     static volatile int limit; // km/h; 0: not known
     private static final double UNITS = 4096, WORLD = 1 << 26;
@@ -120,6 +120,8 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         }
         String d = i == null ? null : i.getStringExtra(DEMO);
         handler.post(() -> {
+            if (GAUGE.equals(d)) return; // the gauge leads it
+            if (GAUGE.equals(demo)) endShow(true); // the driver wants something else
             boolean ended = demo != null && d == null;
             demo = d;
             handler.removeCallbacks(demoStep);
@@ -290,7 +292,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
             loader.execute(() -> onMap = tiles.onPhone((int) (now >> 32), (int) now));
         }
         Route r = preview ? null : route;
-        boolean on = r != null && r.moved(latitude, longitude, accuracy, speed > 4 ? bearing : Double.NaN);
+        boolean on = r != null && r.moved(latitude, longitude, accuracy, speed > 4 && !GAUGE.equals(demo) ? bearing : Double.NaN);
         keepPace(r);
         rest();
         if (r == null || !r.near) { // beside the route, or without one: on the nearest road, as the gauge does
@@ -405,7 +407,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         if (moved > 300) { way.clear(); limit = 0; } // a jump
         way.add(new double[]{f.lat, f.lon});
         if (way.size() > 4) way.remove(0);
-        if (!limitAsked && !finding && way.size() > 1 && !files.routes.isEmpty()) {
+        if (!GAUGE.equals(demo) && !limitAsked && !finding && way.size() > 1 && !files.routes.isEmpty()) {
             limitAsked = true;
             final List<double[]> ask = new ArrayList<>(way);
             finder.execute(() -> {
@@ -435,7 +437,74 @@ public class GaugeService extends Service implements GaugeLink.Listener {
 
     private void endDrive() { try { drives.close(); } catch (IOException e) { Log.w(TAG, "drive", e); } }
 
+    private static volatile long showAt; // when the gauge last said that it shows its demo
+
+    static volatile int showIn; // seconds until its drive starts
+    private long showNotBefore;
+
+    /** The gauge says where the car of its demo is. The phone shows the same drive, unless it does something else. */
+    private void show(double part, double metersPerSecond, int in) {
+        long now = SystemClock.elapsedRealtime();
+        if (!GAUGE.equals(demo)) {
+            if (demo != null || route != null || finding || now < showNotBefore) return;
+            demo = GAUGE;
+            way.clear();
+            limit = 0;
+        }
+        showIn = in;
+        if (route == null && part < 0.9) { // the first drive, or the next one
+            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(getAssets().open("san_francisco.txt"), StandardCharsets.UTF_8))) {
+                showRoute = Route.read(r.lines().toList(), goal = "The Marina");
+            } catch (IOException e) { Log.w(TAG, "demo", e); return; }
+            preview = false;
+            options = List.of();
+            problem = "";
+            said = 0;
+            route = showRoute;
+        }
+        if (showRoute == null) return;
+        double[] p = showRoute.at(part * showRoute.length());
+        speed = (float) metersPerSecond;
+        bearing = (float) p[2];
+        accuracy = 0;
+        moved(p[0], p[1]);
+    }
+
+    private Route showRoute;
+
+    /** tell: the gauge does not know it yet */
+    private void endShow(boolean tell) {
+        showAt = 0;
+        if (tell) { link.send(SHOW, new byte[]{0}); showNotBefore = SystemClock.elapsedRealtime() + 3000; }
+        if (!GAUGE.equals(demo)) return;
+        demo = null;
+        route = showRoute = null;
+        goal = problem = "";
+        speed = 0;
+        voice.silence();
+        lastPlace();
+        if (fix != null) place(fix.lat, fix.lon);
+        getSystemService(NotificationManager.class).notify(1, note(linkState));
+    }
+
+    /** The demo of the gauge: all its faces, with a simulated car */
+    static boolean gaugeShows() { return showAt != 0 && SystemClock.elapsedRealtime() - showAt < 3000; }
+
+    void showOnGauge(boolean on) { handler.post(() -> link.send(SHOW, new byte[]{(byte) (on ? 1 : 0)})); }
+
+    boolean gaugeReady() { return link.ready(); }
+
     @Override public void carSays(byte[] d) {
+        if (d.length == 7 && d[0] == 5) {
+            showAt = SystemClock.elapsedRealtime();
+            show(((d[2] & 255) | (d[3] & 255) << 8) / 65535.0, ((d[4] & 255) | (d[5] & 255) << 8) / 100.0, d[6]);
+            return;
+        }
+        if (d.length == 2 && d[0] == 5) {
+            endShow(false);
+            sendDrive(); // the gauge has forgotten it
+            return;
+        }
         if (d.length == 1 && d[0] == 2) { findGas(); return; }
         if (d.length > 1 && d[0] == 4) { // a tap on the map of the gauge; the next one may come soon
             gaugeTheme = new String(d, 1, d.length - 1, StandardCharsets.US_ASCII);
@@ -595,6 +664,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
 
     void end() {
         handler.post(() -> {
+            if (GAUGE.equals(demo) && route != null && !route.arrived) { endShow(true); return; }
             Log.i(TAG, "navigation ends");
             search++;
             finding = false;
@@ -709,7 +779,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
             voice.say(next.late);
             String name = goal;
             end();
-            note(ARRIVED, "MISSION PASSED", name);
+            if (!GAUGE.equals(demo)) note(ARRIVED, "MISSION PASSED", name); // else the gauge does it by itself
             handler.post(() -> problem = "Arrived: " + name);
             return;
         }
@@ -900,20 +970,32 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         wasReady = ready;
         tilesLost();
         onCard.clear();
-        road = "";
-        lineOf = null; // the gauge forgets the route without the phone
-        turnSent = new byte[0];
-        arrowSent = -1;
+        if (!ready) endShow(false);
+        forgetDrive();
         if (!ready) return;
         handler.post(setClock);
-        if (havePosition) { sendPosition(); wantTiles(); }
+        if (havePosition) wantTiles();
         sendUnits();
         sendHome();
         sendColors();
+        sendDrive();
+        sendZoom();
+    }
+
+    /** Without the phone, and after its demo, the gauge does not know the drive any more */
+    private void forgetDrive() {
+        road = "";
+        lineOf = null;
+        turnSent = lanesSent = null;
+        limitSent = arrowSent = -1;
+    }
+
+    private void sendDrive() {
+        forgetDrive();
+        if (havePosition) sendPosition();
         sendLine();
         sendTurn();
         sendLimit();
-        sendZoom();
     }
 
     @Override public void tileSent(long key) {
