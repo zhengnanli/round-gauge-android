@@ -29,8 +29,31 @@ final class Places implements AutoCloseable {
         String less = found.isEmpty() ? new Query(text).shorter() : null;
         if (less != null) found = look(new Query(text = less), lat, lon);
         if (!found.isEmpty()) return found;
+        if (text.contains(",")) { // Name, 12 Main St, Town, State
+            Place p = named(text, lat, lon, false);
+            if (p != null) return List.of(p);
+        }
         String other = spelled(new Query(text));
         return other == null ? found : look(new Query(other), lat, lon);
+    }
+
+    /** The place of a name with its address, as Google Maps writes them. near: the point is close to it. Null: not on the phone */
+    Place named(String text, double lat, double lon, boolean near) {
+        String[] parts = text.split("\\s*,\\s*");
+        Place door = null;
+        String title = parts[0];
+        for (int i = 0; i < parts.length && door == null; i++) {
+            if (!parts[i].matches("\\d+\\w? .*")) continue;
+            if (i == 0) title = "";
+            List<Place> doors = look(new Query(parts[i] + (i + 1 < parts.length ? " " + parts[i + 1] : "")), lat, lon);
+            if (doors.isEmpty() && near) doors = look(new Query(parts[i]), lat, lon);
+            if (!doors.isEmpty() && (!near || Route.meters(lat, lon, doors.get(0).lat, doors.get(0).lon) < 10000)) door = doors.get(0);
+        }
+        if (title.isEmpty()) return door;
+        if (door != null) { lat = door.lat; lon = door.lon; }
+        for (Place p : look(new Query(title), lat, lon))
+            if (door == null && !near || Route.meters(lat, lon, p.lat, p.lon) < (door != null ? 400 : 10000)) return p;
+        return door == null ? null : new Place(title, door.name + ", " + door.detail, door.lat, door.lon);
     }
 
     private List<Place> look(Query q, double lat, double lon) {

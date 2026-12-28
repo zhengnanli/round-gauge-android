@@ -24,6 +24,8 @@ public class QueryTest {
         check(new Query("n s e w st rd ave blvd dr").matches.size() <= 14, "too many spellings");
         for (String s : new String[]{"Golden Gate in Springfield, IL", "golden gate springfield il 62704", "golden gate, Springfield, Illinois, USA"}) check("golden gate springfield".equals(new Query(s).shorter()), s + ": " + new Query(s).shorter());
         check(new Query("home depot").shorter() == null && new Query("california").shorter() == null && new Query("me").shorter() == null, "nothing to leave out");
+        check(new Query("GoldenGateNoodleBBQ & HOTPOT").words.equals(java.util.List.of("golden", "gate", "noodle", "bbq", "hotpot")), "words without spaces");
+        check(new Query("AutoZone").words.equals(java.util.List.of("autozone")) && new Query("McDonald's").words.equals(java.util.List.of("mcdonalds")), "one word");
         first("home depot", "The Home Depot", "Shop", 15000, "Bitcoin Depot", "ATM", 4000);
         first("airport", "City International", "Airport", 9000, "3021 Airport Highway", "Address", 1000);
         first("walmart", "Walmart Supercenter", "Supermarket", 6000, "Walmart Parking", "Parking", 5900);

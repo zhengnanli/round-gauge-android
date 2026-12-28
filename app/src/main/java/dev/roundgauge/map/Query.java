@@ -42,7 +42,7 @@ public final class Query {
     private final String plain;
     private final List<String> kinds;
     private final boolean number;
-    final List<String> words;
+    public final List<String> words;
 
     public Query(String text) {
         words = split(text);
@@ -105,7 +105,10 @@ public final class Query {
     /** As the search file splits them, but the 's of a name goes */
     static List<String> split(String text) {
         List<String> all = new ArrayList<>();
-        for (String w : fold(text).replaceAll("['\u2019\u2018`]s\\b", "s").replaceAll("['\u2019\u2018`]", " ").split("[^\\p{L}\\p{N}]+")) if (!w.isEmpty()) all.add(w);
+        // GoldenGateNoodleBBQ is Golden Gate Noodle BBQ, but McDonald's and AutoZone stay one word (spaced() in tools/make_places.py)
+        StringBuilder spaced = new StringBuilder();
+        for (String w : text.split("\\s+")) spaced.append(w.split("(?<=[a-z])(?=[A-Z])").length > 2 ? w.replaceAll("(?<=[a-z])(?=[A-Z])", " ") : w).append(' ');
+        for (String w : fold(spaced.toString()).replaceAll("['\u2019\u2018`]s\\b", "s").replaceAll("['\u2019\u2018`]", " ").split("[^\\p{L}\\p{N}]+")) if (!w.isEmpty()) all.add(w);
         return all;
     }
 

@@ -406,7 +406,10 @@ public class MainActivity extends Activity {
         top.addView(resultsScroll);
         search.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                String link = c > 8 ? linkIn(s.toString()) : null; // pasted
+                if (link != null) handler.post(() -> { hideKeyboard(); search.setText(""); openGoogle(link); });
+            }
             @Override public void afterTextChanged(Editable e) { find(e.toString()); }
         });
         search.setOnFocusChangeListener((v, on) -> { if (search.length() == 0) find(""); });
@@ -762,6 +765,20 @@ public class MainActivity extends Activity {
 
     private void find(String text) {
         if (text.trim().isEmpty() && search.hasFocus()) { showRecent(); return; }
+        double[] point = GoogleLink.point(text);
+        String link = linkIn(text);
+        if (point != null || link != null) {
+            results.removeAllViews();
+            if (point != null) showResult(new Places.Place(String.format(Locale.US, "%.6f, %.6f", point[0], point[1]), "Coordinates", point[0], point[1]), GaugeService.fix == null ? null : new LatLng(GaugeService.fix.lat, GaugeService.fix.lon));
+            else {
+                TextView t = text(results, 16, INK);
+                t.setText("Open this link of Google Maps");
+                t.setPadding(dp(18), dp(12), dp(18), dp(12));
+                t.setOnClickListener(v -> { hideKeyboard(); search.setText(""); openGoogle(link); });
+            }
+            resultsScroll.setVisibility(View.VISIBLE);
+            return;
+        }
         if (places == null || text.trim().length() < 2) { resultsScroll.setVisibility(View.GONE); return; }
         Motion.Fix f = GaugeService.fix;
         // Around the car, or around the part of the map that the driver looks at
@@ -777,6 +794,12 @@ public class MainActivity extends Activity {
                 resultsScroll.setVisibility(View.VISIBLE);
             });
         });
+    }
+
+    /** A link of Google Maps, also without https:// */
+    private static String linkIn(String text) {
+        String link = GoogleLink.in(text);
+        return link != null ? link : GoogleLink.in("https://" + text.trim());
     }
 
     private TextView showResult(Places.Place p, LatLng from) {
@@ -907,14 +930,29 @@ public class MainActivity extends Activity {
             String why = "This link has no place";
             try { found = GoogleLink.open(link); } catch (IOException e) { android.util.Log.w("RoundGauge", "link", e); why = "The link needs the internet"; }
             final GoogleLink g = found;
+            if (g != null && !g.known()) { byName(g); return; }
             final String problem = why;
             handler.post(() -> {
                 if (isDestroyed()) return;
                 if (g == null) Toast.makeText(this, problem, Toast.LENGTH_LONG).show();
-                else if (g.known()) choose(new Places.Place(g.name.isEmpty() ? "Shared place" : g.name, "From Google Maps", g.lat, g.lon));
-                else search.setText(g.words());
+                else choose(new Places.Place(g.name.isEmpty() ? "Shared place" : g.name, "From Google Maps", g.lat, g.lon));
             });
         }, "link").start();
+    }
+
+    /** The link has a name and an address but no position: the place is looked up on the phone. */
+    private void byName(GoogleLink g) {
+        Motion.Fix f = GaugeService.fix;
+        double lat = g.around != null ? g.around[0] : f != null ? f.lat : 39.5, lon = g.around != null ? g.around[1] : f != null ? f.lon : -98.35;
+        finder.execute(() -> {
+            Places.Place p = places == null ? null : places.named(g.name, lat, lon, g.around != null);
+            handler.post(() -> {
+                if (isDestroyed()) return;
+                if (p != null) { choose(p); return; }
+                if (g.around != null) Toast.makeText(this, "The offline places do not have \u201c" + g.name.split(",")[0] + "\u201d", Toast.LENGTH_LONG).show();
+                search.setText(g.name.split(",")[0].trim());
+            });
+        });
     }
 
     private void start(String d) {

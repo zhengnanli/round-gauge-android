@@ -23,8 +23,8 @@ sends the position over Bluetooth, so that the gauge can draw its own map.
 - **Turn by turn:** the next two turns, the arrival time, and a voice. It finds a new route when you leave the old one.
 - **Avoid tolls:** on the card of a place and during the drive. Where no way is free of tolls, it takes one with few.
 - **N** keeps north up. The round button beside it returns to your position.
-- **Links of Google Maps:** in Google Maps, tap Share and choose Round Gauge. To open such links with one tap, use
-  "Open Google Maps links here" in the menu.
+- **Links of Google Maps:** in Google Maps, tap Share and choose Round Gauge, or paste the link, an address or
+  coordinates into the search. To open such links with one tap, use "Open Google Maps links here" in the menu.
 - **Themes:** Vice, Night, Day, Sunset, Forest, Ocean, Paper and Mono.
 - **Set as home** shows your home on the phone and on the gauge.
 
