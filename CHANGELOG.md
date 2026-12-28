@@ -1,6 +1,6 @@
 # Changes
 
-## Not released yet
+## 1.0.1 (December 28, 2026)
 
 - One panel at a time: the results of a search, a place, the menu and the route no longer lie on top of each other.
 - On its side, the keyboard no longer covers the whole screen, and the results stay above it.
