@@ -10,6 +10,8 @@ public final class Route {
         public final int type, from, to; // type: https://valhalla.github.io/valhalla/api/turn-by-turn/api-reference/
         public final double seconds;
         public final String text, street, early, late; // early, late: to say before the turn
+        public byte[] lanes = {}; // before this step, from the left (LaneView)
+        public String exit = "", toward = ""; // of an exit: its number, "-" without one; the roads and places on its sign
         public Step(int type, int from, int to, double seconds, String text, String street, String early, String late) {
             this.type = type; this.from = from; this.to = to; this.seconds = seconds;
             this.text = text; this.street = street; this.early = early; this.late = late;
@@ -17,7 +19,7 @@ public final class Route {
     }
 
     static final double OFF_ROUTE_M = 40, ARRIVED_M = 25;
-    private static final int OFF_FIXES = 3;
+    private static final int OFF_FIXES = 3, TURNED_FIXES = 2, BACK_FIXES = 4;
 
     public final double[] lat, lon;
     public final List<Step> steps;
@@ -29,7 +31,7 @@ public final class Route {
     public double onLat, onLon, onBearing;         // on the line
     public int step;                               // the one that comes next; steps.size(): none
     public boolean arrived, near = true;           // near: the last position was on the line
-    private int leg, off;
+    private int leg, off, turned, back; // turned, back: positions in a row that go another way, or the opposite one
 
     public Route(double[] lat, double[] lon, List<Step> steps) {
         this.lat = lat;
@@ -41,13 +43,56 @@ public final class Route {
     }
 
     public double length() { return along[along.length - 1]; }
+    double[] along() { return along; }
     public double metersAt(int point) { return along[point]; }
 
     static double meters(double lat1, double lon1, double lat2, double lon2) {
         return Math.hypot((lat2 - lat1) * 111195, (lon2 - lon1) * 111195 * Math.cos(Math.toRadians((lat1 + lat2) / 2)));
     }
 
-    /** Follows the car. Returns false when it has left the route: then ask for a new one. accuracy: of the position, in meters. */
+    /**
+     * Follows the car. Returns false when it has left the route: then ask for a new one. accuracy: of the position, in meters.
+     * bearing: the way the car goes, NaN while it is slow. With it a wrong turn shows sooner than by the distance.
+     */
+    public boolean moved(double carLat, double carLon, double accuracy, double bearing) {
+        boolean on = moved(carLat, carLon, accuracy);
+        if (!near || Double.isNaN(bearing)) { turned = back = 0; return on; }
+        double away = angle(bearing, onBearing);
+        // Straight on at a corner: the nearest point is the corner, and only the road after it goes another way
+        turned = Math.max(away, angle(bearing, at(done + 1)[2])) > 40 && meters(carLat, carLon, onLat, onLon) > 12 + Math.min(accuracy, 40) / 2 ? turned + 1 : 0;
+        back = away > 135 ? back + 1 : 0;
+        if (turned < TURNED_FIXES && back < BACK_FIXES) return on;
+        near = false; // the car is not drawn on the line any more
+        return false;
+    }
+
+    private static double angle(double a, double b) { return Math.abs((a - b + 540) % 360 - 180); }
+
+    static final double FAR_M = 3000;
+
+    /** The next turn is so far that it says nothing yet: better "Continue on US 101" */
+    public boolean far() { return step > 0 && step < steps.size() && toStep > FAR_M; }
+
+    /** The road that the car is on, for far() */
+    public String road() { return step > 0 ? steps.get(step - 1).street : ""; }
+
+    public double pace = 1; // how long the driver needs for what should take one second
+
+    /** The time to the goal. What the last minutes were like holds for the next 20 minutes, and half of it after them. */
+    public double secondsToGo() {
+        double soon = Math.min(secondsLeft, 1200);
+        return soon * pace + (secondsLeft - soon) * (1 + pace) / 2;
+    }
+
+    /** The street that most of the way goes on, to tell one route from another */
+    public String via() {
+        java.util.Map<String, Double> all = new java.util.HashMap<>();
+        for (Step s : steps) if (!s.street.isEmpty()) all.merge(s.street, along[s.to] - along[s.from], Double::sum);
+        return all.isEmpty() ? "" : java.util.Collections.max(all.entrySet(), java.util.Map.Entry.comparingByValue()).getKey();
+    }
+
+    public double seconds() { double all = 0; for (Step s : steps) all += s.seconds; return all; }
+
     public boolean moved(double carLat, double carLon, double accuracy) {
         // Look back a little and ahead 500 m first, so that a route that crosses itself does not jump; then everywhere.
         double[] best = nearest(carLat, carLon, Math.max(0, done - 50), done + 500);

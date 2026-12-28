@@ -72,6 +72,28 @@ final class TurnView extends View {
             head(c, 20, 28, -90);
             return;
         }
+        if (type >= 18 && type <= 21) { // an exit: the road goes on, thin, and the way out is thick
+            if (type == 19 || type == 21) c.scale(-1, 1, 32, 32);
+            Paint road = new Paint(line);
+            road.setColor(0x70FFFFFF);
+            road.setStrokeWidth(8);
+            c.drawLine(15, 62, 15, 3, road);
+            Paint thick = new Paint(line);
+            thick.setStrokeWidth(12);
+            Path out = new Path();
+            out.moveTo(15, 62);
+            out.lineTo(15, 50);
+            out.quadTo(16, 40, 24, 33);
+            out.lineTo(42, 18);
+            c.drawPath(out, thick);
+            Path tip = new Path();
+            tip.moveTo(61, 3);
+            tip.lineTo(54, 34);
+            tip.lineTo(31, 7);
+            tip.close();
+            c.drawPath(tip, solid);
+            return;
+        }
         int a = angle(type);
         Path way = new Path();
         if (Math.abs(a) == 180) {

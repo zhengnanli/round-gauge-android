@@ -6,7 +6,7 @@ import java.util.Map;
 
 /** How the map looks: the colors of a theme, in the style language of MapLibre. */
 final class MapStyle {
-    static final String CAR = "car", ROUTE = "route", GOAL = "goal", HOME = "home", PLACES = "places-", MARKS = "marks", NET = "net";
+    static final String CAR = "car", ROUTE = "route", AFTER = "route-after", DRIVEN = "route-driven", OTHERS = "others", TIMES = "times", GOAL = "goal", HOME = "home", PLACES = "places-", MARKS = "marks", NET = "net";
     static final int NET_ZOOM = 7;
     private static final String NAME = "['coalesce',['get','name_en'],['get','name:latin'],['get','name']]";
     static final int WIDE = 11; // from this zoom to 14 the markers come from places.db
@@ -24,7 +24,7 @@ final class MapStyle {
                     .append("','attribution':'© OpenMapTiles © OpenStreetMap contributors'},");
         // For places without a map file: hidden until such a place is on the screen (showOnline() in MainActivity)
         sources.append("'mnet':{'type':'vector','url':'https://tiles.openfreemap.org/planet'},");
-        for (String s : new String[]{ROUTE, GOAL, HOME, CAR, MARKS})
+        for (String s : new String[]{ROUTE, AFTER, DRIVEN, OTHERS, TIMES, GOAL, HOME, CAR, MARKS})
             sources.append("'").append(s).append("':{'type':'geojson','data':{'type':'FeatureCollection','features':[]}},");
         sources.setLength(sources.length() - 1);
         MapStyle s = new MapStyle(maps, t);
@@ -62,8 +62,15 @@ final class MapStyle {
         map("houses", "building", "fill-extrusion", 14, null, "", "'fill-extrusion-color':['interpolate',['linear'],['coalesce',['get','render_height'],5],0,'" + t.houses[0] + "',40,'" + t.houses[1] + "',150,'" + t.houses[2] + "'],"
                 + "'fill-extrusion-height':['coalesce',['get','render_height'],5],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':0.75");
         String route = "['interpolate',['exponential',1.5],['zoom'],8,%s,16,%s,19,%s]", round = "'line-cap':'round','line-join':'round'";
+        own("others-rim", OTHERS, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 6, 15, 36));
+        own("others-line", OTHERS, "line", round, "'line-color':'" + t.other() + "','line-width':" + String.format(route, 4, 11, 29));
+        own("driven-rim", DRIVEN, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 6, 15, 36));
+        own("driven-line", DRIVEN, "line", round, "'line-color':'" + (t.light ? "#a3a5aa" : "#686b72") + "','line-width':" + String.format(route, 4, 11, 29));
+        own("after-glow", AFTER, "line", round, "'line-color':'" + t.route + "','line-opacity':0.4,'line-blur':10,'line-width':" + String.format(route, 9, 30, 60));
         own("route-glow", ROUTE, "line", round, "'line-color':'" + t.route + "','line-opacity':0.4,'line-blur':10,'line-width':" + String.format(route, 9, 30, 60));
+        own("after-rim", AFTER, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 6, 15, 36));
         own("route-rim", ROUTE, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 6, 15, 36));
+        own("after-line", AFTER, "line", round, "'line-color':'" + t.route + "','line-width':" + String.format(route, 4, 11, 29));
         own("route-line", ROUTE, "line", round, "'line-color':'" + t.route + "','line-width':" + String.format(route, 4, 11, 29));
         map("road-names", "transportation_name", "symbol", 12, "['!=',['get','class'],'path']",
                 "'symbol-placement':'line','text-field':" + NAME + ",'text-font':['medium'],'text-size':13,'symbol-spacing':350", halo(t.street));
@@ -90,6 +97,7 @@ final class MapStyle {
         String always = "'icon-allow-overlap':true,'icon-ignore-placement':true,";
         own(HOME, HOME, "symbol", always + "'icon-image':'home','icon-size':0.42", "");
         own(GOAL, GOAL, "symbol", always + "'icon-image':'goal','icon-anchor':'bottom'", "");
+        own(TIMES, TIMES, "symbol", always + "'icon-image':['get','image'],'icon-anchor':'bottom'", "");
         own(CAR, CAR, "symbol", always + "'icon-image':'driver','icon-rotate':['get','bearing'],'icon-rotation-alignment':'map','icon-pitch-alignment':'map'", "");
     }
 

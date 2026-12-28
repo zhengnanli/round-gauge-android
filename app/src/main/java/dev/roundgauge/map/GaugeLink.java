@@ -11,10 +11,11 @@ import java.util.*;
 /** Bluetooth to the gauge; the protocol is in main/phone_link.h of the gauge. All methods run on the handler's thread. */
 @SuppressLint("MissingPermission") // MainActivity asks before it starts the service
 final class GaugeLink {
-    interface Listener { void linkChanged(String state, boolean ready); void tileSent(long key); void tilesLost(); void tileOnCard(long key, boolean there); }
+    interface Listener { void linkChanged(String state, boolean ready); void tileSent(long key); void tilesLost(); void tileOnCard(long key, boolean there); void carSays(byte[] data); }
 
     private static final UUID SERVICE = UUID.fromString("7d9a0001-52b1-4c5e-9a43-6f1b0c2e8d10");
     private static final UUID STREAM = UUID.fromString("7d9a0002-52b1-4c5e-9a43-6f1b0c2e8d10");
+    private static final UUID CAR = UUID.fromString("7d9a0003-52b1-4c5e-9a43-6f1b0c2e8d10"), LISTEN = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     private static final int FIRST = 0x40, LAST = 0x80, ASK = 6;
 
     private final Context context;
@@ -173,8 +174,22 @@ final class GaugeLink {
             BluetoothGattService s = g.getService(SERVICE);
             stream = s == null ? null : s.getCharacteristic(STREAM);
             if (stream == null) drop("The gauge has no map service");
-            else listener.linkChanged("Connected to the gauge", true);
+            else {
+                // The data of the car; an older gauge does not have them
+                BluetoothGattCharacteristic car = s.getCharacteristic(CAR);
+                BluetoothGattDescriptor on = car == null ? null : car.getDescriptor(LISTEN);
+                busy = on != null && g.setCharacteristicNotification(car, true)
+                        && g.writeDescriptor(on, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothStatusCodes.SUCCESS;
+                android.util.Log.i("RoundGauge", "car data from the gauge: " + busy);
+                listener.linkChanged("Connected to the gauge", true);
+            }
         }
+        @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int status) {
+            if (g != gatt) return;
+            busy = false;
+            next();
+        }
+        @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] value) { if (g == gatt) listener.carSays(value); }
         @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int status) {
             if (g != gatt) return;
             busy = false;

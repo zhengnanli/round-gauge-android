@@ -21,13 +21,21 @@ final class DemoDrive {
         }
     }
 
-    DemoDrive(Route route) {
+    /** speed: m/s, 0: as fast as a car drives there */
+    DemoDrive(Route route, double speed) {
         again = false;
         for (Route.Step s : route.steps) {
-            double v = Math.max(5, Math.min(30, (route.metersAt(s.to) - route.metersAt(s.from)) / Math.max(1, s.seconds)));
+            double v = speed > 0 ? speed : Math.max(5, Math.min(30, (route.metersAt(s.to) - route.metersAt(s.from)) / Math.max(1, s.seconds)));
             for (int i = s.from; i < s.to; i++) if (route.metersAt(i + 1) > route.metersAt(i)) at.add(new double[]{route.lat[i], route.lon[i], v});
         }
         at.add(new double[]{route.lat[route.lat.length - 1], route.lon[route.lon.length - 1], 5});
+    }
+
+    /** A drive that was recorded: latitude, longitude, m/s */
+    DemoDrive(List<double[]> points) throws IOException {
+        if (points.size() < 2) throw new IOException("This drive is too short");
+        again = false;
+        at.addAll(points);
     }
 
     private double[] flat(int i) {

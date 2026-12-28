@@ -1,5 +1,7 @@
 package dev.roundgauge.map;
 
+import android.content.res.Configuration;
+import android.view.ViewGroup;
 import android.graphics.Paint;
 import android.graphics.drawable.BitmapDrawable;
 import android.widget.ImageButton;
@@ -36,6 +38,7 @@ import org.maplibre.android.camera.CameraPosition;
 import org.maplibre.android.camera.CameraUpdateFactory;
 import org.maplibre.android.geometry.LatLng;
 import org.maplibre.android.geometry.LatLngBounds;
+import org.maplibre.android.gestures.StandardScaleGestureDetector;
 import org.maplibre.android.maps.MapLibreMap;
 import org.maplibre.android.maps.MapView;
 import org.maplibre.android.maps.Style;
@@ -73,6 +76,8 @@ public class MainActivity extends Activity {
     private Route drawn;
     private double drawnDone = -1;
     private Places.Place chosen;
+    private int demoWrong; // how often it leaves the route
+    private int demoKmh; // the speed of a demo drive on the route, 0: of a car
     private String wantDemo;
 
     private FrameLayout page;
@@ -81,14 +86,26 @@ public class MainActivity extends Activity {
     private ScrollView resultsScroll;
     private TurnView arrow;
     private TextView distance, instruction, then, trip, speed, cardName, cardDetail, status, link, mapFrom, note;
+    private TextView limitSign, exit;
+    private LaneView lanes;
+    private Button carButton;
+    private LinearLayout choice;
+    private List<Route> offered = List.of();
+    private boolean overview; // all routes are on the screen until Start
+    private Button begin, end;
     private Button demo, units, battery, homeButton, mute, north;
     private ImageButton here;
 
     @Override protected void onCreate(Bundle b) {
+        WindowManager.LayoutParams rate = getWindow().getAttributes();
+        rate.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        rate.preferredRefreshRate = 60; // enough for a map, and it saves the battery
+        getWindow().setAttributes(rate);
         super.onCreate(b);
         MapLibre.getInstance(this);
-        theme = Theme.named(settings().getString("theme", "Vice"));
+        theme = GaugeService.theme(this);
         INK = theme.ink; SOFT = theme.soft; PANEL = theme.panel; ACCENT = theme.accent; CHIP = theme.chip;
+        closer = GaugeService.closer(this);
         ROUTE = theme.color(theme.route);
         Area.clean(this);
         mapsSeen = MapFiles.version;
@@ -104,17 +121,33 @@ public class MainActivity extends Activity {
         page = new FrameLayout(this);
         view = new MapView(this);
         view.onCreate(b);
-        page.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        // While the map follows the car, the car stays at its place on the screen: a view above the map, which costs nothing.
+        // As a part of the map it would make a second picture each time.
+        FrameLayout ground = new FrameLayout(this);
+        ground.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        carView = new android.widget.ImageView(this);
+        carView.setImageBitmap(carMark());
+        carView.setVisibility(View.GONE);
+        ground.addView(carView, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL));
+        page.addView(ground, new FrameLayout.LayoutParams(-1, -1));
         buildPanels();
         setContentView(page);
+        fullScreen();
         int dark = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
         getWindow().getInsetsController().setSystemBarsAppearance(theme.light ? dark : 0, dark);
         page.setOnApplyWindowInsetsListener((v, w) -> {
             Insets bars = w.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            // On its side: the camera is at one end and the buttons of the system come back at the other. Keep clear of both, whichever way round
+            if (wide()) {
+                Insets back = w.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars());
+                bars = Insets.of(Math.max(bars.left, back.left), bars.top, Math.max(bars.right, back.right), bars.bottom);
+            }
+            leftInset = bars.left;
+            turned = true;
             for (int i = 1; i < page.getChildCount(); i++) {
                 FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) page.getChildAt(i).getLayoutParams();
                 int[] m = (int[]) page.getChildAt(i).getTag();
-                p.setMargins(dp(m[0]), dp(m[1]) + bars.top, dp(m[2]), dp(m[3]) + bars.bottom);
+                p.setMargins(dp(m[0]) + bars.left, dp(m[1]) + bars.top, dp(m[2]) + bars.right, dp(m[3]) + bars.bottom);
                 page.getChildAt(i).setLayoutParams(p);
             }
             return w;
@@ -156,21 +189,51 @@ public class MainActivity extends Activity {
             marked = "";
             onlineShown = false;
             lookedAt = -1;
+            onScreen = false;
+            carView.setVisibility(View.GONE);
+            turned = true;
             drawn = null;
+            offered = null;
             drawnDone = -1;
             showHome();
             showGoal();
             if (chosen != null && !restored) choose(chosen); // from a link
             linkZoom = 15.5;
         });
-        map.addOnCameraMoveStartedListener(why -> { if (why == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) setFollow(false); });
+        map.addOnCameraMoveStartedListener(why -> { if (why == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) { if (follow) followedAt = SystemClock.elapsedRealtime(); setFollow(false); } });
+        // While the map follows the car, the camera moves in each frame, and the listener above does not hear of the finger
+        map.addOnMoveListener(new MapLibreMap.OnMoveListener() {
+            @Override public void onMoveBegin(org.maplibre.android.gestures.MoveGestureDetector d) { if (follow) { followedAt = SystemClock.elapsedRealtime(); setFollow(false); } }
+            @Override public void onMove(org.maplibre.android.gestures.MoveGestureDetector d) {}
+            @Override public void onMoveEnd(org.maplibre.android.gestures.MoveGestureDetector d) {}
+        });
+        // Two fingers while the map follows the car: it goes on, with the new zoom, and the gauge takes it too
+        map.addOnScaleListener(new MapLibreMap.OnScaleListener() {
+            @Override public void onScaleBegin(StandardScaleGestureDetector d) { pinched = follow || SystemClock.elapsedRealtime() - followedAt < 400; }
+            @Override public void onScale(StandardScaleGestureDetector d) {
+                long now = SystemClock.elapsedRealtime();
+                if (pinched && now - scaledAt > 150) { scaledAt = now; setCloser(map.getCameraPosition().zoom - speedZoom()); }
+            }
+            @Override public void onScaleEnd(StandardScaleGestureDetector d) {
+                if (!pinched) return;
+                setCloser(map.getCameraPosition().zoom - speedZoom());
+                setFollow(true);
+            }
+        });
         map.addOnMapClickListener(p -> {
             hideKeyboard();
             menuBox.setVisibility(View.GONE);
             sheetBox.setVisibility(View.GONE);
-            if (GaugeService.route != null || style == null) return false;
+            if (style == null) return false;
             PointF s = map.getProjection().toScreenLocation(p);
             float r = dp(16);
+            if (GaugeService.route != null) { // another route
+                List<Route> all = GaugeService.options;
+                List<Feature> on = map.queryRenderedFeatures(new RectF(s.x - r, s.y - r, s.x + r, s.y + r), MapStyle.TIMES, "others-line");
+                int i = on.isEmpty() ? -1 : on.get(0).getNumberProperty("route").intValue();
+                if (i >= 0 && i < all.size() && GaugeService.running != null) GaugeService.running.take(all.get(i));
+                return i >= 0;
+            }
             String[] layers = new String[files.maps.size() + 1];
             for (int i = 0; i < files.maps.size(); i++) layers[i] = MapStyle.PLACES + i;
             layers[files.maps.size()] = MapStyle.PLACES + MapStyle.NET;
@@ -313,43 +376,213 @@ public class MainActivity extends Activity {
         return (int) Math.floor((1 - Math.log(Math.tan(s) + 1 / Math.cos(s)) / Math.PI) / 2 * (1 << zoom));
     }
 
+    private void putAll(String source, CharSequence features) {
+        GeoJsonSource s = style.getSourceAs(source);
+        if (s != null) s.setGeoJson("{\"type\":\"FeatureCollection\",\"features\":[" + features + "]}");
+    }
+
+    /** The place on a route that is the farthest from the others, for its time */
+    private static double[] own(Route r, List<Route> all) {
+        double[] best = r.at(r.length() / 2);
+        double most = 0;
+        for (int i = 1; i < 40; i++) {
+            double[] p = r.at(r.length() * i / 40);
+            double near = 1e9;
+            for (Route o : all) for (int k = 0; o != r && k <= 200; k++) { double[] q = o.at(o.length() * k / 200); near = Math.min(near, Route.meters(p[0], p[1], q[0], q[1])); }
+            if (near < 1e9 && near > most) { most = near; best = p; }
+        }
+        return best;
+    }
+
+    /** A sign with a point below */
+    private Bitmap timeMark(String text, boolean now) {
+        Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+        q.setTextSize(dp(15));
+        q.setTypeface(Typeface.DEFAULT_BOLD);
+        float w = q.measureText(text) + dp(20), h = dp(30), tip = dp(7), rim = dp(2);
+        Bitmap b = Bitmap.createBitmap((int) (w + 2 * rim), (int) (h + tip + 2 * rim), Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Path box = new Path(), end = new Path();
+        box.addRoundRect(rim, rim, rim + w, rim + h, dp(10), dp(10), Path.Direction.CW);
+        end.moveTo(b.getWidth() / 2f - tip, rim + h - 1);
+        end.lineTo(b.getWidth() / 2f, rim + h + tip);
+        end.lineTo(b.getWidth() / 2f + tip, rim + h - 1);
+        end.close();
+        box.op(end, Path.Op.UNION);
+        int back = now ? ROUTE : theme.color(theme.other());
+        q.setColor(back);
+        c.drawPath(box, q);
+        q.setStyle(Paint.Style.STROKE);
+        q.setStrokeWidth(rim);
+        q.setColor(theme.color(theme.halo()));
+        c.drawPath(box, q);
+        q.setStyle(Paint.Style.FILL);
+        q.setColor(Color.luminance(back) > 0.3 ? 0xFF000000 : 0xFFFFFFFF);
+        c.drawText(text, rim + dp(10), rim + h / 2 - (q.ascent() + q.descent()) / 2, q);
+        return b;
+    }
+
+    /** The other routes, the time on each, and a button for each */
+    private void showOptions() {
+        List<Route> all = GaugeService.options;
+        Route now = GaugeService.route;
+        if (overview && !GaugeService.preview) { overview = false; setFollow(true); }
+        if (all == offered && now == drawn) return;
+        boolean fresh = all != offered && offered != null;
+        offered = all;
+        choice.removeAllViews();
+        StringBuilder lines = new StringBuilder(), times = new StringBuilder();
+        boolean miles = GaugeService.miles(this);
+        double west = 180, east = -180, south = 90, north = -90;
+        for (Route r : all) {
+            for (int i = 0; i < r.lat.length; i++) { west = Math.min(west, r.lon[i]); east = Math.max(east, r.lon[i]); south = Math.min(south, r.lat[i]); north = Math.max(north, r.lat[i]); }
+            long min = Math.max(1, Math.round(r.seconds() / 60));
+            String via = r.via();
+            Button b = chip((min >= 60 ? min / 60 + " h " + min % 60 : "" + min) + " min  \u00b7  " + Route.distance(r.length(), miles) + (r.tolls ? "  \u00b7  Tolls" : "") + (via.isEmpty() ? "" : "\nvia " + via),
+                    v -> { if (GaugeService.running != null) GaugeService.running.take(r); });
+            b.setMaxLines(2);
+            b.setBackground(shape(r == now ? ACCENT : CHIP, 18));
+            b.setTextColor(r == now ? theme.onAccent : INK);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(52));
+            p.setMargins(0, dp(8), dp(8), 0);
+            choice.addView(b, p);
+            int number = all.indexOf(r);
+            style.addImage("time" + number, timeMark(min >= 60 ? min / 60 + " h " + min % 60 + " min" : min + " min", r == now));
+            double[] at = own(r, all);
+            times.append(times.length() == 0 ? "" : ",").append("{\"type\":\"Feature\",\"properties\":{\"route\":").append(number).append(",\"image\":\"time").append(number)
+                    .append("\"},\"geometry\":").append(point(at[0], at[1])).append('}');
+            if (r == now) continue;
+            lines.append(lines.length() == 0 ? "" : ",").append("{\"type\":\"Feature\",\"properties\":{\"route\":").append(number).append("},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[");
+            for (int i = 0; i < r.lat.length; i++) lines.append(i == 0 ? "[" : ",[").append(r.lon[i]).append(',').append(r.lat[i]).append(']');
+            lines.append("]}}");
+        }
+        putAll(MapStyle.OTHERS, lines);
+        putAll(MapStyle.TIMES, times);
+        if (!fresh || all.isEmpty() || !GaugeService.preview) return;
+        setFollow(false);
+        overview = true;
+        map.animateCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.from(north, east, south, west), wide() ? leftInset + dp(panelWidth() + 40) : dp(40), wide() ? dp(40) : dp(130), wide() ? dp(90) : dp(40), wide() ? dp(40) : dp(330)), 700);
+    }
+
+    private static final double NEAR_M = 1500;
+    private long routeAt;
+    private double cut; // the route is in two pieces: only the short one near the car changes often
+
     private void showRoute() {
         Route r = GaugeService.route;
-        if (r == drawn && (r == null || Math.abs(r.done - drawnDone) < 3)) return;
-        if (r != drawn) { drawn = r; showGoal(); }
-        if (r == null) { put(MapStyle.ROUTE, null, ""); return; }
-        drawnDone = r.done;
-        double[] from = r.at(r.done);
-        StringBuilder s = new StringBuilder("{\"type\":\"LineString\",\"coordinates\":[");
-        s.append(String.format(Locale.US, "[%.6f,%.6f]", from[1], from[0]));
-        for (int i = 0; i < r.lat.length; i++) if (r.metersAt(i) > r.done) s.append(",[").append(r.lon[i]).append(",").append(r.lat[i]).append("]");
-        if (s.charAt(s.length() - 2) == '[') { put(MapStyle.ROUTE, null, ""); return; }
-        put(MapStyle.ROUTE, s.append("]}").toString(), "");
+        if (r != drawn) { drawn = r; drawnDone = -1; cut = -1; showGoal(); }
+        else if (r == null) return;
+        if (r == null) { put(MapStyle.ROUTE, null, ""); put(MapStyle.AFTER, null, ""); put(MapStyle.DRIVEN, null, ""); return; }
+        // Where the car is on the screen now: the driven part goes at once
+        Motion.Fix f = GaugeService.fix;
+        double done = r.done;
+        boolean on = f != null && f.route == r;
+        if (on) done = Math.min(r.length(), Math.max(0, f.done + f.speed * Math.min(2, (SystemClock.elapsedRealtime() - f.at) / 1000.0)));
+        if (Math.abs(done - drawnDone) < 1) return;
+        drawnDone = done;
+        if (done > cut - 300 && cut < r.length() || done < cut - 3 * NEAR_M) {
+            cut = Math.min(r.length(), done + NEAR_M);
+            put(MapStyle.DRIVEN, line(r, r.at(0), 0, cut), ""); // up to the car it shows, the rest is under the route
+            put(MapStyle.AFTER, cut < r.length() ? line(r, r.at(cut), cut, r.length()) : null, "");
+        }
+        double[] from = r.at(done);
+        if (on && !GaugeService.preview && Route.meters(car.lat, car.lon, from[0], from[1]) < 60) { from[0] = car.lat; from[1] = car.lon; }
+        put(MapStyle.ROUTE, line(r, from, done, cut), "");
+    }
+
+    /** A piece of the route, null if it is too short */
+    private static String line(Route r, double[] from, double start, double end) {
+        StringBuilder s = new StringBuilder("{\"type\":\"LineString\",\"coordinates\":[[").append(from[1]).append(',').append(from[0]).append(']');
+        int first = java.util.Arrays.binarySearch(r.along(), start), n = 0;
+        for (int i = first < 0 ? -first - 1 : first + 1; i < r.lat.length && r.metersAt(i) < end; i++, n++) s.append(",[").append(r.lon[i]).append(',').append(r.lat[i]).append(']');
+        if (end - start < 0.5 && n == 0) return null;
+        double[] to = r.at(end);
+        return s.append(",[").append(to[1]).append(',').append(to[0]).append("]]}").toString();
     }
 
     private final Choreographer.FrameCallback frame = new Choreographer.FrameCallback() {
         @Override public void doFrame(long nanos) {
             if (!showing) return;
             Choreographer.getInstance().postFrameCallback(this);
+            if (nanos - lastFrame < 14_000_000) return; // 60 a second also on a screen with 120: that halves the work
             long now = SystemClock.elapsedRealtime();
             double dt = Math.min(0.25, (nanos - lastFrame) / 1e9);
             lastFrame = nanos;
             Motion.Fix f = GaugeService.fix;
-            if (f != null && map != null && style != null && (car.step(f, now, dt) || turned)) {
-                turned = false;
-                put(MapStyle.CAR, point(car.lat, car.lon), String.format(Locale.US, "\"bearing\":%.2f", car.bearing));
-                if (follow) {
-                    // Nearer in town, farther on the highway; the car is low on the screen
-                    double want = 16.6 - Math.min(1.8, f.speed / 18);
-                    zoom += (want - zoom) * (1 - Math.exp(-dt / 1.5));
-                    map.moveCamera(CameraUpdateFactory.newCameraPosition(new CameraPosition.Builder().target(new LatLng(car.lat, car.lon))
-                            .bearing(northUp ? 0 : car.bearing).tilt(0).zoom(zoom).padding(0, page.getHeight() * (northUp ? 0 : 0.4), 0, 0).build()));
+            if (f != null && map != null && style != null) {
+                car.step(f, now, dt);
+                if (follow) zoom += (GaugeService.usualZoom(f.speed) + closer - zoom) * (1 - Math.exp(-dt / (now - zoomedAt < 1500 ? 0.15 : 1.5)));
+                if (turned || moved() > 0.4) {
+                    turned = false;
+                    shownLat = car.lat; shownLon = car.lon; shownBearing = car.bearing; shownZoom = zoom;
+                    if (drawn != null && now - routeAt > 200) { routeAt = now; showRoute(); }
+                    double[] room = room();
+                    if (follow) {
+                        // Only when it can be seen: each change draws the panels again
+                        float at = (float) (page.getHeight() + room[1]) / 2 - carView.getHeight() / 2f, side = (float) room[0] / 2, way = northUp ? (float) car.bearing : 0;
+                        if (carView.getTranslationY() != at) carView.setTranslationY(at);
+                        if (carView.getTranslationX() != side) carView.setTranslationX(side);
+                        if (Math.abs(carView.getRotation() - way) > 0.5) carView.setRotation(way);
+                        if (!onScreen) put(MapStyle.CAR, null, "");
+                    } else put(MapStyle.CAR, point(car.lat, car.lon), String.format(Locale.US, "\"bearing\":%.2f", car.bearing));
+                    if (onScreen != follow) carView.setVisibility((onScreen = follow) ? View.VISIBLE : View.GONE);
+                    if (follow) map.moveCamera(CameraUpdateFactory.newCameraPosition(new CameraPosition.Builder().target(new LatLng(car.lat, car.lon))
+                            .bearing(northUp ? 0 : car.bearing).tilt(0).zoom(zoom).padding(room).build())); // the car is low on the screen
                 }
             }
             if (now - lastUpdate > 250) { lastUpdate = now; refresh(); }
         }
     };
 
+    private float closer;    // see GaugeService.closer()
+    private long followedAt; // before the last gesture
+    private boolean pinched, onScreen; // onScreen: the arrow is a view, not a part of the map
+    private android.widget.ImageView carView;
+    private long scaledAt, zoomedAt;
+    private double shownLat, shownLon, shownBearing, shownZoom; // in the last picture
+
+    private static double speedZoom() { Motion.Fix f = GaugeService.fix; return GaugeService.usualZoom(f == null ? 0 : f.speed); }
+
+    private void setCloser(double by) {
+        closer = (float) Math.max(-2, Math.min(2, by));
+        settings().edit().putFloat("closer", closer).apply();
+        if (GaugeService.running != null) GaugeService.running.sendZoom();
+    }
+
+    /** Back to the car, and along with it */
+    private void center() {
+        overview = false;
+        if (GaugeService.running == null || GaugeService.demo != null && GaugeService.route == null) start(null); // the real position, not the demo
+        setFollow(true);
+        zoom = speedZoom() + closer;
+    }
+
+    /** The buttons + and - */
+    private void zoomBy(double step) {
+        if (map == null) return;
+        if (!follow) { map.animateCamera(CameraUpdateFactory.zoomBy(step), 250); return; }
+        zoomedAt = SystemClock.elapsedRealtime();
+        setCloser(closer + step);
+    }
+
+    private Button zoomButton(String text, String name, double step) {
+        Button b = plain(text, v -> zoomBy(step));
+        b.setTextSize(24);
+        b.setPadding(0, 0, 0, 0);
+        b.setBackground(shape(PANEL, 24));
+        b.setContentDescription(name);
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(dp(48), dp(48));
+        at.bottomMargin = dp(8);
+        b.setLayoutParams(at);
+        return b;
+    }
+
+    /** How far the picture has moved at its rim since the last one, in pixels. Under half a pixel nobody sees it, and each picture costs battery. */
+    private double moved() {
+        double pixel = GaugeService.metersPerDp(car.lat, zoom) / getResources().getDisplayMetrics().density, far = Math.max(page.getHeight(), page.getWidth()) * 0.7;
+        double turn = Math.abs((car.bearing - shownBearing + 540) % 360 - 180);
+        return Route.meters(car.lat, car.lon, shownLat, shownLon) / pixel + Math.toRadians(turn) * far * (follow && northUp ? 0.05 : 1) + Math.abs(zoom - shownZoom) * 0.7 * far;
+    }
     private boolean turned; // draw again although the car stands
 
     /** Colored: north is up. Else the way of the car is. */
@@ -364,7 +597,7 @@ public class MainActivity extends Activity {
         turned = true;
         follow = yes;
         here.setImageDrawable(target(yes ? ROUTE : INK));
-        if (yes && map != null) zoom = Math.max(14, map.getCameraPosition().zoom);
+        if (yes && map != null) zoom = Math.max(12.8, map.getCameraPosition().zoom);
     }
 
     // The panels
@@ -390,6 +623,11 @@ public class MainActivity extends Activity {
         LinearLayout quick = row();
         homeButton = chip("Home", v -> { double[] h = GaugeService.home(this); choose(new Places.Place("Home", "", h[0], h[1])); });
         quick.addView(homeButton);
+        carButton = chip("My car", v -> {
+            double[] p = GaugeService.parked(this);
+            if (p != null) choose(new Places.Place("My car", "Parked " + android.text.format.DateUtils.getRelativeTimeSpanString((long) p[2]), p[0], p[1]));
+        });
+        quick.addView(carButton);
         for (String[] q : new String[][]{{"Banks", "bank"}, {"Gas", "gas station"}, {"Food", "restaurant"}, {"Stores", "supermarket"}})
             quick.addView(chip(q[0], v -> { search.setText(q[1]); hideKeyboard(); }));
         HorizontalScrollView slide = new HorizontalScrollView(this);
@@ -427,12 +665,24 @@ public class MainActivity extends Activity {
         now.addView(arrow, new LinearLayout.LayoutParams(dp(64), dp(64)));
         LinearLayout words = column();
         words.setPadding(dp(14), 0, 0, 0);
-        distance = text(words, 32, ON);
+        LinearLayout far = row();
+        far.setGravity(Gravity.CENTER_VERTICAL);
+        distance = text(far, 32, ON);
         distance.setTypeface(Typeface.DEFAULT_BOLD);
+        exit = text(far, 18, 0xFF000000);
+        exit.setTypeface(Typeface.DEFAULT_BOLD);
+        exit.setPadding(dp(10), dp(4), dp(10), dp(4));
+        exit.setBackground(shape(0xFFFFC72C, 8));
+        LinearLayout.LayoutParams tab = new LinearLayout.LayoutParams(-2, -2);
+        tab.leftMargin = dp(14);
+        exit.setLayoutParams(tab);
+        words.addView(far);
         instruction = text(words, 18, ON);
         instruction.setMaxLines(3);
         now.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         turnBar.addView(now);
+        lanes = new LaneView(this);
+        turnBar.addView(lanes, new LinearLayout.LayoutParams(-1, dp(40)));
         then = text(turnBar, 15, ON);
         then.setSingleLine();
         then.setEllipsize(TextUtils.TruncateAt.END);
@@ -442,15 +692,40 @@ public class MainActivity extends Activity {
         // At the bottom, one above the other
         LinearLayout bottom = column();
         LinearLayout corners = new LinearLayout(this);
-        corners.setGravity(Gravity.CENTER_VERTICAL);
+        corners.setGravity(Gravity.BOTTOM);
         speed = new TextView(this);
-        speed.setTextColor(INK);
+        speed.setTextColor(0xFF000000);
         speed.setGravity(Gravity.CENTER);
         speed.setTextSize(20);
         speed.setTypeface(Typeface.DEFAULT_BOLD);
-        speed.setBackground(shape(PANEL, 34));
+        speed.setBackground(sign(0xFFFFFFFF));
+        fastShown = endShown = 0;
         corners.addView(speed, new LinearLayout.LayoutParams(dp(68), dp(68)));
-        corners.addView(new Space(this), new LinearLayout.LayoutParams(0, 1, 1));
+        limitSign = new TextView(this);
+        limitSign.setTextColor(0xFF000000);
+        limitSign.setGravity(Gravity.CENTER);
+        limitSign.setTextSize(20);
+        limitSign.setTypeface(Typeface.DEFAULT_BOLD);
+        limitSign.setContentDescription("Speed limit");
+        limitSign.setBackground(sign(0xFFFFFFFF));
+        LinearLayout.LayoutParams signAt = new LinearLayout.LayoutParams(dp(68), dp(68)); // as high as the speed
+        signAt.leftMargin = dp(8);
+        corners.addView(limitSign, signAt);
+        FrameLayout middle = new FrameLayout(this);
+        center = plain("Center", v -> center());
+        center.setTextSize(17);
+        center.setTypeface(Typeface.DEFAULT_BOLD);
+        center.setTextColor(theme.onAccent);
+        center.setBackground(shape(ACCENT, 24));
+        center.setCompoundDrawablesRelativeWithIntrinsicBounds(target(theme.onAccent), null, null, null);
+        center.setPadding(dp(8), 0, dp(16), 0);
+        center.setVisibility(View.GONE);
+        middle.addView(center, new FrameLayout.LayoutParams(-2, dp(48), Gravity.CENTER));
+        corners.addView(middle, new LinearLayout.LayoutParams(0, dp(68), 1));
+        buttons = column();
+        buttons.setGravity(Gravity.CENTER_HORIZONTAL);
+        buttons.addView(zoomButton("+", "Closer", 0.5));
+        buttons.addView(zoomButton("\u2212", "Farther", -0.5));
         north = plain("N", v -> {
             northUp = !northUp;
             settings().edit().putBoolean("north", northUp).apply();
@@ -462,19 +737,17 @@ public class MainActivity extends Activity {
         north.setPadding(0, 0, 0, 0);
         showNorth();
         LinearLayout.LayoutParams beside = new LinearLayout.LayoutParams(dp(48), dp(48));
-        beside.rightMargin = dp(8);
-        corners.addView(north, beside);
+        beside.bottomMargin = dp(8);
+        buttons.addView(north, beside);
         here = new ImageButton(this);
         here.setBackground(shape(PANEL, 28));
         here.setContentDescription("My location");
         here.setImageDrawable(target(ROUTE));
-        here.setOnClickListener(v -> {
-            if (GaugeService.running == null || GaugeService.demo != null) start(null); // the real position, not the demo
-            setFollow(true);
-            zoom = 16.6;
-        });
-        corners.addView(here, new LinearLayout.LayoutParams(dp(56), dp(56)));
+        here.setOnClickListener(v -> center());
+        buttons.addView(here, new LinearLayout.LayoutParams(dp(56), dp(56)));
+        cornerRow = corners;
         bottom.addView(corners);
+        bottomPanels = bottom;
         note = new TextView(this);
         note.setTextColor(INK);
         note.setTextSize(16);
@@ -493,9 +766,24 @@ public class MainActivity extends Activity {
         trip = new TextView(this);
         trip.setTextColor(INK);
         trip.setTextSize(17);
-        tripBar.addView(trip);
+        LinearLayout tripTop = row();
+        tripTop.setGravity(Gravity.CENTER_VERTICAL);
+        tripTop.addView(trip, new LinearLayout.LayoutParams(0, -2, 1));
+        tripTop.addView(more = chip("\u22ef", v -> { moreShown = !moreShown; refresh(); }));
+        more.setTextSize(20);
+        more.setContentDescription("Other routes and options");
+        tripTop.addView(end = chip("End", v -> { if (GaugeService.running != null) GaugeService.running.end(); }));
+        tripBar.addView(tripTop);
+        choice = row();
+        choices = new HorizontalScrollView(this);
+        choices.setHorizontalScrollBarEnabled(false);
+        choices.addView(choice);
+        tripBar.addView(choices);
         LinearLayout tripButtons = row();
-        tripBar.addView(tripButtons);
+        tripSlide = new HorizontalScrollView(this);
+        tripSlide.setHorizontalScrollBarEnabled(false);
+        tripSlide.addView(tripButtons);
+        tripBar.addView(tripSlide);
         mute = chip("", v -> {
             GaugeService s = GaugeService.running;
             if (s == null) return;
@@ -505,9 +793,12 @@ public class MainActivity extends Activity {
             refresh();
         });
         tripButtons.addView(mute);
-        tripButtons.addView(tolls[0] = tollButton());
-        tripButtons.addView(new Space(this), new LinearLayout.LayoutParams(0, 1, 1));
-        tripButtons.addView(chip("End", v -> { if (GaugeService.running != null) GaugeService.running.end(); }));
+        avoidButtons(tripButtons, 0);
+        begin = main("Start", v -> { if (GaugeService.running != null) GaugeService.running.begin(); });
+        begin.setTextSize(19);
+        LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(-1, dp(54));
+        wide.setMargins(0, dp(4), dp(4), dp(10));
+        tripBar.addView(begin, wide);
         tripBar.setVisibility(View.GONE);
         bottom.addView(tripBar, new LinearLayout.LayoutParams(gap));
 
@@ -519,13 +810,15 @@ public class MainActivity extends Activity {
         cardName.setTypeface(Typeface.DEFAULT_BOLD);
         cardDetail = text(card, 15, SOFT);
         LinearLayout act = row();
-        act.addView(main("Drive there", v -> { if (chosen != null) go(chosen); }), new LinearLayout.LayoutParams(0, dp(48), 1));
+        act.addView(main("Directions", v -> { if (chosen != null) go(chosen); }), new LinearLayout.LayoutParams(0, dp(48), 1));
         act.addView(chip("Set as home", v -> setHome(chosen)));
         act.addView(chip("\u2715", v -> choose(null)));
         act.setGravity(Gravity.CENTER_VERTICAL);
         card.addView(act);
-        card.addView(tolls[1] = tollButton());
-        showTolls();
+        LinearLayout avoid = row();
+        avoidButtons(avoid, 1);
+        card.addView(avoid);
+        showAvoid();
         card.setVisibility(View.GONE);
         bottom.addView(card, new LinearLayout.LayoutParams(gap));
 
@@ -542,6 +835,8 @@ public class MainActivity extends Activity {
         menu.addView(units, buttonSize());
         demo = main("", v -> { if (GaugeService.demo != null) start(null); else start(GaugeService.route != null ? GaugeService.ROUTE : DEMO_ROUTE); menuBox.setVisibility(View.GONE); setFollow(true); });
         menu.addView(demo, buttonSize());
+        menu.addView(main("Drives", v -> showDrives()), buttonSize());
+        menu.addView(main("Music and calls on the gauge", v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))), buttonSize());
         menu.addView(main("Offline maps", v -> { menuShown = true; showMaps(); }), buttonSize());
         menu.addView(main("Theme: " + theme.name, v -> showThemes()), buttonSize());
         menu.addView(main("Open Google Maps links here", v -> startActivity(new Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + getPackageName())))), buttonSize());
@@ -562,6 +857,48 @@ public class MainActivity extends Activity {
         sheetBox.setBackground(shape(PANEL, 26));
         sheetBox.setVisibility(View.GONE);
         add(sheetBox, Gravity.TOP, 12, 68, 12, 12);
+        arrange();
+    }
+
+    private Button center, more;
+    private int leftInset;
+    private boolean moreShown;
+    private HorizontalScrollView choices, tripSlide;
+    private LinearLayout buttons, cornerRow, bottomPanels;
+
+    private boolean wide() { return getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE; }
+
+    /** Of the screen, on the left, dp: the panels when the phone lies on its side. The map has the rest. */
+    private int panelWidth() { return wide() ? Math.min(360, Math.round(getResources().getConfiguration().screenWidthDp * 0.42f)) : 0; }
+
+    /** Upright the panels are above and below. On its side all of them are in a column on the left, and the round buttons at the right edge. */
+    private void arrange() {
+        final int width = wide() ? dp(panelWidth()) : -1;
+        for (View v : new View[]{searchBar, turnBar, bottomPanels, menuBox, sheetBox}) {
+            FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) v.getLayoutParams();
+            p.width = width;
+            p.gravity = p.gravity & Gravity.VERTICAL_GRAVITY_MASK | Gravity.LEFT;
+            v.setLayoutParams(p);
+        }
+        if (buttons.getParent() != null) ((ViewGroup) buttons.getParent()).removeView(buttons);
+        if (wide()) add(buttons, Gravity.BOTTOM | Gravity.RIGHT, 12, 12, 12, 16);
+        else cornerRow.addView(buttons, new LinearLayout.LayoutParams(-2, -2));
+        ((int[]) bottomPanels.getTag())[3] = wide() ? 12 : 26;
+        turnBar.setPadding(dp(16), dp(wide() ? 8 : 14), dp(16), dp(wide() ? 8 : 14));
+        distance.setTextSize(wide() ? 26 : 32);
+        instruction.setTextSize(wide() ? 16 : 18);
+        instruction.setMaxLines(wide() ? 2 : 3);
+        arrow.setLayoutParams(new LinearLayout.LayoutParams(dp(wide() ? 48 : 64), dp(wide() ? 48 : 64)));
+        turned = true;
+        page.requestApplyInsets();
+    }
+
+    /** How the map lies on the screen, in pixels: the car is in the middle of the part without panels, low when the way ahead is up */
+    private double[] room() { return new double[]{wide() ? leftInset + dp(panelWidth() + 12) : 0, northUp ? 0 : page.getHeight() * (wide() ? 0.3 : 0.4), 0, 0}; }
+
+    @Override public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        arrange();
     }
 
     private ScrollView menuBox, sheetBox;
@@ -581,8 +918,14 @@ public class MainActivity extends Activity {
 
     private void showThemes() {
         openSheet("Theme");
+        boolean auto = settings().getBoolean("autoTheme", false);
+        sheet.addView(main(auto ? "Light by day, dark by night: on" : "Light by day, dark by night: off", v -> {
+            settings().edit().putBoolean("autoTheme", !auto).apply();
+            if (GaugeService.running != null) GaugeService.running.themeChanged();
+            again();
+        }), buttonSize());
         for (Theme t : Theme.ALL) {
-            Button b = plain(t.name.equals(theme.name) ? t.name + "  \u2713" : t.name, v -> { settings().edit().putString("theme", t.name).apply(); if (GaugeService.running != null) GaugeService.running.themeChanged(); again(); });
+            Button b = plain(t.name.equals(theme.name) ? t.name + "  \u2713" : t.name, v -> { settings().edit().putString("theme", t.name).putBoolean("autoTheme", false).apply(); if (GaugeService.running != null) GaugeService.running.themeChanged(); again(); });
             b.setTextSize(16);
             b.setTextColor(t.color(t.place));
             GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{t.color(t.ground), t.color(t.ground), t.color(t.water), t.color(t.roads[4]), t.color(t.roads[6])});
@@ -593,6 +936,38 @@ public class MainActivity extends Activity {
             b.setPadding(dp(20), 0, 0, 0);
             sheet.addView(b, buttonSize());
         }
+    }
+
+    private void showDrives() {
+        openSheet("Drives");
+        TextView wait = text(sheet, 14, SOFT);
+        wait.setText("Reading the drives");
+        final boolean miles = GaugeService.miles(this);
+        new Thread(() -> {
+            List<File> all = Drives.all(Drives.folder(this));
+            for (File f : all) {
+                Drives.Summary s;
+                try { s = Drives.read(f); } catch (IOException e) { android.util.Log.w("RoundGauge", "drive", e); continue; }
+                if (s.points.size() < 2) continue;
+                String when = f.getName().substring(0, 10) + "  " + f.getName().substring(11, 16).replace('-', ':');
+                String what = Route.distance(s.meters, miles) + "  \u00b7  " + Math.max(1, Math.round(s.seconds / 60)) + " min  \u00b7  top " + Math.round(s.topSpeed * (miles ? 2.23694 : 3.6)) + (miles ? " mph" : " km/h")
+                        + (s.topRpm > 0 ? "  \u00b7  " + Math.round(s.topRpm) + " rpm" : "");
+                handler.post(() -> {
+                    if (isDestroyed() || wait.getParent() == null) return; // another page is open
+                    LinearLayout line = row();
+                    line.setGravity(Gravity.CENTER_VERTICAL);
+                    LinearLayout words = column();
+                    text(words, 16, INK).setText(when);
+                    text(words, 13, SOFT).setText(what);
+                    line.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+                    line.addView(chip("Replay", v -> { start(GaugeService.REPLAY + f.getName()); sheetBox.setVisibility(View.GONE); setFollow(true); }));
+                    line.addView(chip("Delete", v -> new android.app.AlertDialog.Builder(this).setMessage("Delete the drive of " + when + "?")
+                            .setNegativeButton("Keep", null).setPositiveButton("Delete", (d, w) -> { f.delete(); sheet.removeView(line); }).show()));
+                    sheet.addView(line);
+                });
+            }
+            handler.post(() -> wait.setText(all.isEmpty() ? "The phone records each drive from now on. The files stay on the phone." : "The files stay on the phone. The newest 200 are kept."));
+        }, "drives").start();
     }
 
     private void showMaps() {
@@ -692,27 +1067,46 @@ public class MainActivity extends Activity {
     }
 
     private final List<PmTiles> tiles = new java.util.ArrayList<>(); // on the finder's thread
-    private final Button[] tolls = new Button[2]; // on the trip and on the place
+    private final Button[] tolls = new Button[2], highways = new Button[2]; // on the trip and on the place
 
-    private Button tollButton() {
-        return chip("", v -> {
-            settings().edit().putBoolean("noTolls", !GaugeService.noTolls(this)).apply();
-            showTolls();
-            if (GaugeService.running != null) GaugeService.running.again();
-        });
+    private void avoidButtons(LinearLayout to, int i) {
+        to.addView(tolls[i] = chip("", v -> avoid("noTolls", !GaugeService.noTolls(this))));
+        to.addView(highways[i] = chip("", v -> avoid("noHighways", !GaugeService.noHighways(this))));
     }
 
-    private void showTolls() {
-        boolean avoid = GaugeService.noTolls(this);
-        for (Button b : tolls) {
-            b.setText(avoid ? "Avoid tolls: on" : "Avoid tolls: off");
-            b.setBackground(shape(avoid ? ACCENT : CHIP, 18));
-            b.setTextColor(avoid ? theme.onAccent : INK);
+    private void avoid(String what, boolean yes) {
+        settings().edit().putBoolean(what, yes).apply();
+        showAvoid();
+        if (GaugeService.running != null) GaugeService.running.again();
+    }
+
+    private void showAvoid() {
+        for (int i = 0; i < 2; i++) {
+            mark(tolls[i], "No tolls", GaugeService.noTolls(this));
+            mark(highways[i], "No highways", GaugeService.noHighways(this));
         }
+    }
+
+    private void mark(Button b, String name, boolean on) {
+        b.setText(on ? "\u2713 " + name : name);
+        b.setContentDescription(name + (on ? ": on" : ": off"));
+        b.setBackground(shape(on ? ACCENT : CHIP, 18));
+        b.setTextColor(on ? theme.onAccent : INK);
     }
 
     private String shownProblem = "";
     private long problemAt;
+
+    private int endShown, fastShown;
+
+    /** A text that stays the same must not lay out the screen again */
+    private static void set(TextView v, String text) { if (!text.contentEquals(v.getText())) v.setText(text); }
+
+    private GradientDrawable sign(int color) {
+        GradientDrawable g = shape(color, 14);
+        g.setStroke(dp(2), 0xFF000000);
+        return g;
+    }
 
     private void refresh() {
         GaugeService s = GaugeService.running;
@@ -725,24 +1119,46 @@ public class MainActivity extends Activity {
             again();
             return;
         }
-        if (style != null) { showRoute(); showMarks(); showOnline(); }
+        if (GaugeService.theme(this) != theme && search.length() == 0 && sheetBox.getVisibility() != View.VISIBLE) { again(); return; } // sunrise or sunset
+        show(carButton, GaugeService.parked(this) != null);
+        if (style != null) { showOptions(); showRoute(); showMarks(); showOnline(); }
         if (sheetBox.getVisibility() == View.VISIBLE) showArea();
-        show(turnBar, r != null);
+        boolean preview = GaugeService.preview;
+        show(turnBar, r != null && !preview);
+        show(begin, preview);
+        show(more, !preview);
+        if (r == null || preview) moreShown = false;
+        show(choices, preview || moreShown);
+        show(tripSlide, preview || moreShown);
+        show(center, !follow && !preview && f != null);
+        set(end, preview ? "Cancel" : "End");
+        if (endShown != (preview ? 1 : 2)) {
+            endShown = preview ? 1 : 2;
+            end.setBackground(shape(preview ? CHIP : 0xFFD32F3A, 18));
+            end.setTextColor(preview ? INK : 0xFFFFFFFF);
+        }
         show(tripBar, r != null);
         show(searchBar, r == null);
         show(card, r == null && chosen != null);
         if (r != null) {
             Route.Step next = r.next();
-            arrow.show(next.type);
-            distance.setText(Route.distance(r.toStep, miles));
-            instruction.setText(next.text);
-            boolean more = r.step + 1 < r.steps.size();
+            final boolean far = r.far();
+            arrow.show(far ? 8 : next.type);
+            show(exit, !far && next.exit.length() > 0 && !next.exit.equals("-"));
+            set(exit, "EXIT " + next.exit);
+            set(distance, Route.distance(r.toStep, miles));
+            set(instruction, far ? "Continue" + (r.road().isEmpty() ? "" : " on " + r.road()) : next.text);
+            byte[] now = s == null ? new byte[0] : s.lanes(r);
+            show(lanes, now.length > 0);
+            lanes.show(now);
+            int after = far ? r.step : r.step + 1;
+            boolean more = after < r.steps.size();
             show(then, more);
-            if (more) then.setText("Then: " + r.steps.get(r.step + 1).text);
-            long min = Math.round(r.secondsLeft / 60);
+            if (more) set(then, "Then: " + r.steps.get(after).text);
+            long min = Math.round(r.secondsToGo() / 60);
             trip.setText((min >= 60 ? min / 60 + " h " + min % 60 : "" + Math.max(1, min)) + " min  \u00b7  " + Route.distance(r.left, miles) + "  \u00b7  "
-                    + LocalTime.now().plusSeconds((long) r.secondsLeft).format(DateTimeFormatter.ofPattern(miles ? "h:mm a" : "HH:mm", Locale.US)) + (r.tolls ? "  \u00b7  Tolls" : ""));
-            mute.setText(s != null && s.voice.mute ? "Voice off" : "Voice on");
+                    + LocalTime.now().plusSeconds((long) r.secondsToGo()).format(DateTimeFormatter.ofPattern(miles ? "h:mm a" : "HH:mm", Locale.US)) + (r.tolls ? "  \u00b7  Tolls" : ""));
+            set(mute, s != null && s.voice.mute ? "Voice off" : "Voice on");
         }
         String problem = files.maps.isEmpty() && !onlineShown ? "There is no map on the phone yet: see Offline maps in the menu"
                 : GaugeService.problem.isEmpty() && f != null && !GaugeService.onMap && !onlineShown ? "The phone has no map of this area" : GaugeService.problem;
@@ -751,16 +1167,25 @@ public class MainActivity extends Activity {
         if (f == null && GaugeService.running != null) problem = "Waiting for the position";
         else if (r != null || problem.isEmpty()) problem = GaugeService.running == null || GaugeService.sure() ? "" : "Waiting for GPS: the position is not exact";
         show(note, !problem.isEmpty());
-        note.setText(problem);
-        speed.setText(f == null ? "\u2013" : Math.round(f.speed * (miles ? 2.23694 : 3.6)) + (miles ? "\nmph" : "\nkm/h"));
+        set(note, problem);
+        set(speed, f == null ? "\u2013" : Math.round(f.speed * (miles ? 2.23694 : 3.6)) + (miles ? "\nmph" : "\nkm/h"));
+        int limit = f == null ? 0 : GaugeService.limit;
+        show(limitSign, limit > 0);
+        set(limitSign, (miles ? Math.round(limit / 1.609344 / 5) * 5 : limit) + "\nlimit");
+        int fast = limit > 0 && f.speed * 3.6 > limit + 3 ? 1 : 0; // white on red
+        if (fast != fastShown) {
+            fastShown = fast;
+            speed.setBackground(sign(fast == 1 ? 0xFFD32F3A : 0xFFFFFFFF));
+            speed.setTextColor(fast == 1 ? 0xFFFFFFFF : 0xFF000000);
+        }
         if (menuBox.getVisibility() != View.VISIBLE) return;
         boolean free = getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
         show(battery, !free);
-        status.setText(free ? "Runs while the phone is locked" : "Now the phone stops the app when it is locked, and the gauge freezes");
-        link.setText(GaugeService.linkState);
-        mapFrom.setText(GaugeService.mapState);
-        units.setText(miles ? "Units: miles" : "Units: kilometers");
-        demo.setText(GaugeService.demo != null ? "Stop the demo drive" : r != null ? "Demo drive on this route" : "Demo drive in San Francisco");
+        set(status, free ? "Runs while the phone is locked" : "Now the phone stops the app when it is locked, and the gauge freezes");
+        set(link, GaugeService.linkState);
+        set(mapFrom, GaugeService.mapState);
+        set(units, miles ? "Units: miles" : "Units: kilometers");
+        set(demo, GaugeService.demo != null ? "Stop the demo drive" : r != null ? "Demo drive on this route" : "Demo drive in San Francisco");
     }
 
     private void find(String text) {
@@ -878,7 +1303,7 @@ public class MainActivity extends Activity {
     private void go(Places.Place p) {
         GaugeService s = GaugeService.running;
         if (s == null) { start(null); handler.postDelayed(() -> { if (GaugeService.running != null) go(p); }, 500); return; }
-        s.navigate(p.lat, p.lon, p.name);
+        s.navigate(p.lat, p.lon, p.name, false);
         if (!p.name.equals("Home")) remember(p);
         chosen = null;
         setFollow(true);
@@ -900,11 +1325,13 @@ public class MainActivity extends Activity {
 
     /**
      * geo:latitude,longitude?q=name from other apps. For tests: adb shell am start -n dev.roundgauge.map/.MainActivity
-     * --es demo san_francisco (or route, or "off": the real position), and with a geo: address --ez go true to start the navigation
+     * --es demo san_francisco (or route, with --ei kmh 400 at this speed, with --ei wrong 4 it leaves the route four times, or "off": the real position), and with a geo: address --ez go true to start the navigation
      */
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         String route = i.getStringExtra(GaugeService.DEMO);
+        demoKmh = i.getIntExtra(GaugeService.KMH, 0);
+        demoWrong = i.getIntExtra(GaugeService.WRONG, 0);
         start(DEMO_ROUTE.equals(route) || GaugeService.ROUTE.equals(route) ? route : "off".equals(route) ? null : GaugeService.demo);
         Uri u = i.getData();
         String google = GoogleLink.in(Intent.ACTION_SEND.equals(i.getAction()) ? i.getStringExtra(Intent.EXTRA_TEXT) : u == null ? null : u.toString());
@@ -962,7 +1389,8 @@ public class MainActivity extends Activity {
                 requestPermissions(NEEDS, 1);
                 return;
             }
-        startForegroundService(new Intent(this, GaugeService.class).putExtra(GaugeService.DEMO, d));
+        startForegroundService(new Intent(this, GaugeService.class).putExtra(GaugeService.DEMO, d).putExtra(GaugeService.KMH, demoKmh).putExtra(GaugeService.WRONG, demoWrong));
+        demoKmh = demoWrong = 0;
         // Some phones stop an app soon after they are locked, also one with a foreground service: ask once
         if (!settings().getBoolean("asked", false) && !getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) {
             settings().edit().putBoolean("asked", true).apply();
@@ -982,15 +1410,26 @@ public class MainActivity extends Activity {
         if (names.length > 0) start(wantDemo);
     }
 
+    /** The bars of the system come back for a moment with a swipe from the edge */
+    private void fullScreen() {
+        android.view.WindowInsetsController c = getWindow().getInsetsController();
+        if (c == null) return;
+        c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        c.hide(WindowInsets.Type.systemBars());
+    }
+    @Override public void onWindowFocusChanged(boolean has) { super.onWindowFocusChanged(has); if (has) fullScreen(); }
+
     @Override protected void onStart() { super.onStart(); view.onStart(); }
     @Override protected void onResume() {
         super.onResume();
         view.onResume();
         showing = true;
+        GaugeService.visible = true;
+        if (GaugeService.running != null) GaugeService.running.wake();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         Choreographer.getInstance().postFrameCallback(frame);
     }
-    @Override protected void onPause() { super.onPause(); showing = false; view.onPause(); }
+    @Override protected void onPause() { super.onPause(); showing = false; GaugeService.visible = false; view.onPause(); }
     @Override protected void onStop() { super.onStop(); view.onStop(); }
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); view.onSaveInstanceState(b); }
     @Override public void onLowMemory() { super.onLowMemory(); view.onLowMemory(); }

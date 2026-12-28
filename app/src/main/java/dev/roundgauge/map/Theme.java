@@ -19,6 +19,29 @@ final class Theme {
                 "e0cda8 cdb58c a88c64", "9b1c4a 4a3420 3c2a1a 6a2c14", "fbf4e4 3c2a1a 806848 b8643a e8d8b8 a34a2a cf8a44"),
         new Theme("Mono", false, "121212 171717 1d211d 181818 222222 1f251f 2f363c 5a5a5a a8a8a8 3a3a3a 000000", "333333 444444 585858 707070 909090 b8b8b8 e4e4e4",
                 "242424 3a3a3a 8a8a8a", "ffd400 e8e8e8 ffffff ffffff", "181818 ffffff b0b0b0 ffd400 303030 505050 8a8a8a"),
+        // After the themes of code editors
+        new Theme("Catppuccin Mocha", false, "1e1e2e 212333 26352f 232334 292a3c 2b4038 3a5f8f 6c7086 a6adc8 45475a 11111b", "3a3c50 4d5068 6a6e8c 8a84b8 b095dc fab387 f9e2af",
+                "2a2b3d 45475a cba6f7", "94e2d5 cdd6f4 ffffff f5c2e7", "181825 cdd6f4 a6adc8 cba6f7 313244 8839ef d2588f"),
+        new Theme("Catppuccin Latte", true, "eff1f5 e9ebe6 c5dfc0 e6e9ef dce0e8 c2e0bb 8fb8f5 9ca0b0 7c7f93 acb0be b4b8c6", "ffffff ffffff ffffff f6e2b8 f3cb85 f5a66a f07c3a",
+                "dce0e8 ccd0da acb0be", "8839ef 4c4f69 3c3f58 5a2ea6", "ffffff 4c4f69 6c6f85 8839ef dfe3eb 7a2fe0 d85fb5"),
+        new Theme("Dracula", false, "282a36 2b2e3b 263f3a 2d2f3d 343746 28493f 3d6a9c 6272a4 bd93f9 44475a 191a21", "3f4254 52566e 6272a4 8f7fd0 bd93f9 ffb86c f1fa8c",
+                "343746 44475a bd93f9", "50fa7b f8f8f2 ffffff ff79c6", "21222c f8f8f2 b6bbd6 ff79c6 44475a 7d4fd0 e0559f"),
+        new Theme("Nord", false, "2e3440 313844 36483f 333a47 3b4252 3b5046 5e81ac 7b88a1 d8dee9 4c566a 20242d", "434c5e 566178 6c7a94 81a1c1 88c0d0 d08770 ebcb8b",
+                "3b4252 4c566a 88c0d0", "a3be8c e5e9f0 ffffff ebcb8b", "272c36 eceff4 b8c2d4 88c0d0 3b4252 4a6d9a 8a6a9c"),
+        new Theme("Gruvbox Dark", false, "282828 2c2b28 34391f 302e2c 3c3836 3b4224 458588 7c6f64 d5c4a1 504945 1d2021", "45403b 5a524b 7c6f64 a89984 d3a04f fe8019 fabd2f",
+                "3c3836 504945 d79921", "d3869b ebdbb2 fbf1c7 fabd2f", "1d2021 fbf1c7 bdae93 fabd2f 3c3836 a8483a d0751f"),
+        new Theme("Gruvbox Light", true, "f2e5bc eee0b4 d3d6a0 ebdbb2 e3d3a8 cdd396 9cc0b8 a89984 7c6f64 bdae93 b5a582", "fbf1c7 fbf1c7 fdf6d8 f4d68a e9b84c dd8a3a d65d0e",
+                "dfcfa5 d5c4a1 bdae93", "8f3f71 3c3836 3c3836 9d0006", "fbf1c7 3c3836 7c6f64 af3a03 ebdbb2 af3a03 c98a18"),
+        new Theme("Tokyo Night", false, "1a1b26 1c1f2b 1d332f 1f2130 24283b 21403a 2f5d9e 565f89 a9b1d6 414868 0f0f16", "2c3148 3d4466 565f89 6f7fc0 7aa2f7 ff9e64 e0af68",
+                "24283b 343a55 7aa2f7", "73daca c0caf5 ffffff bb9af7", "16161e c0caf5 9aa5ce 7aa2f7 292e42 3d59a1 9d6fe0"),
+        new Theme("Solarized Dark", false, "002b36 032f39 0d3f30 073642 0d3f4b 154a33 1f6fa8 586e75 93a1a1 3f5a62 001a21", "17454f 2c5a64 586e75 7b8d8f a39a5c cb6a2c e0a818",
+                "073642 1b4a56 2aa198", "e8489a eee8d5 fdf6e3 b5c7c9", "01222b fdf6e3 93a1a1 2aa198 0a4250 1f6fa8 2aa198"),
+        new Theme("Solarized Light", true, "fdf6e3 f6efd6 dbe2b4 eee8d5 e6dfc8 d3dfa8 8fc3e6 93a1a1 657b83 b9b8a6 c3bca4", "ffffff ffffff ffffff f3dfa0 e6c04c dc8240 cb4b16",
+                "e6dfc8 d9d2ba b5b09a", "d33682 586e75 073642 5b5fb0", "fdf6e3 073642 657b83 268bd2 eee8d5 268bd2 2aa198"),
+        new Theme("One Dark", false, "282c34 2a2f37 2b3d35 2d323b 343a44 2f463a 3a6fa3 5c6370 abb2bf 4b5263 181a1f", "3b414d 4e5666 687182 7f9cc4 61afef d19a66 e5c07b",
+                "343a44 4b5263 61afef", "d98af0 d7dae0 ffffff e5c07b", "21252b e6e9ef abb2bf 61afef 3a404c 3b78c4 a855c4"),
+        new Theme("Monokai", false, "272822 2a2c24 2f3d22 2d2e27 36372e 37481f 2f7f94 75715e cfcfc2 4e4d42 171812", "3e3d32 56554a 75715e a39a6a c9b85c fd971f e6db74",
+                "36372e 4e4d42 a6e22e", "f92672 f8f8f2 ffffff a6e22e", "1e1f1a f8f8f2 cfcfc2 a6e22e 3e3d32 c01f5a e07c14"),
     };
 
     final String name;
@@ -38,7 +61,25 @@ final class Theme {
         this.houses = hex(houses);
         route = l[0]; street = l[1]; place = l[2]; city = l[3];
         panel = color(p[0], 0xF2); ink = color(p[1], 255); soft = color(p[2], 255); accent = color(p[3], 255); chip = color(p[4], 0xF0); from = color(p[5], 255); to = color(p[6], 255);
-        onAccent = name.equals("Mono") ? 0xFF000000 : 0xFFFFFFFF;
+        onAccent = bright(accent) > 0.35 ? 0xFF000000 : 0xFFFFFFFF;
+    }
+
+    /** 0 to 1, as the eye sees it */
+    static double bright(int color) {
+        double all = 0;
+        double[] part = {0.2126, 0.7152, 0.0722};
+        for (int i = 0; i < 3; i++) {
+            double c = (color >> 16 - 8 * i & 255) / 255.0;
+            all += part[i] * (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+        }
+        return all;
+    }
+
+    /** This theme by day or by night: its light or dark twin, else Day or Night */
+    Theme at(boolean day) {
+        if (light == day) return this;
+        for (Theme t : ALL) if (t.light == day && t.name.contains(" ") && name.contains(" ") && t.name.split(" ")[0].equals(name.split(" ")[0])) return t;
+        return named(day ? "Day" : "Night");
     }
 
     static Theme named(String name) {
@@ -58,6 +99,8 @@ final class Theme {
     }
 
     int color(String hash) { return color(hash.substring(1), 255); }
+    /** The routes that were not chosen */
+    String other() { return String.format("#%06x", soft & 0xFFFFFF); }
     /** Around the names */
     String halo() { return light ? "#ffffff" : rim; }
 

@@ -7,9 +7,13 @@ android {
         applicationId = "dev.roundgauge.map"
         minSdk = 33
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "1.0.0"
         ndk { abiFilters += "arm64-v8a" }
+    }
+    buildTypes {
+        // Not debuggable, so that Android runs it at full speed. The same key as the debug build: one replaces the other
+        release { signingConfig = signingConfigs.getByName("debug") }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21

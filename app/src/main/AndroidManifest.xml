@@ -56,6 +56,10 @@
                 <data android:mimeType="text/plain"/>
             </intent-filter>
         </activity>
+        <service android:name=".PhoneNotes" android:exported="false" android:label="Round Gauge: music and calls"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+        </service>
         <service android:name=".GaugeService" android:exported="false" android:foregroundServiceType="location|connectedDevice"/>
     </application>
 </manifest>

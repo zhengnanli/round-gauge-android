@@ -132,6 +132,28 @@ final class Places implements AutoCloseable {
         return null;
     }
 
+    /** The towns and quarters, for areaAt(). It reads the whole file: a few seconds. */
+    List<Place> areas() {
+        List<Place> found = new ArrayList<>();
+        for (SQLiteDatabase db : all) try (Cursor c = db.rawQuery("SELECT name, kind, lat, lon FROM place WHERE kind IN ('City', 'Town', 'Village', 'Suburb', 'Neighbourhood') AND name IS NOT NULL", null)) {
+            while (c.moveToNext()) found.add(new Place(c.getString(0), c.getString(1), c.getDouble(2), c.getDouble(3)));
+        }
+        return found;
+    }
+
+    /** The town or the quarter that this place belongs to: the nearest middle, for its size. Null: none */
+    static Place areaAt(List<Place> areas, double lat, double lon) {
+        Place best = null;
+        double least = 1;
+        for (Place p : areas) {
+            if (Math.abs(p.lat - lat) > 0.12) continue;
+            double size = p.detail.equals("City") ? 10000 : p.detail.equals("Town") ? 5000 : p.detail.equals("Suburb") ? 2500 : p.detail.equals("Village") ? 2000 : 1000;
+            double d = Route.meters(p.lat, p.lon, lat, lon) / size;
+            if (d < 1 && (size < 1500 ? d * 0.5 : d) < least) { least = size < 1500 ? d * 0.5 : d; best = p; } // a quarter goes before its city
+        }
+        return best;
+    }
+
     /** The markers in some map squares of zoom 12, as GeoJSON */
     String marks(int west, int north, int east, int south) {
         StringBuilder text = new StringBuilder("{\"type\":\"FeatureCollection\",\"features\":[");

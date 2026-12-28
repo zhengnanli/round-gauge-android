@@ -53,6 +53,32 @@ public class RouteTest {
         for (int i = 0; i < 3000; i++) { many[i] = 33 + 5 * i * k; same[i] = -87; }
         int bytes = new Route(many, same, List.of()).piece(0, 9000, 500).length;
         check(bytes > 490 && bytes <= 500, "a long piece has " + bytes + " bytes");
+        // A wrong turn: straight on at the corner, 10 m a second. The way of the car tells it sooner than the distance
+        Route wrong = new Route(lat, lon, r.steps);
+        for (int d = 0; d <= 1000; d += 10) check(wrong.moved(33 + d * k, -87 + 3 * e, 5, 0), "straight road " + d);
+        int noticed = 0;
+        for (int d = 1010; noticed == 0; d += 10) if (!wrong.moved(33 + d * k, -87, 5, 0)) noticed = d - 1000;
+        check(noticed >= 20 && noticed <= 40 && !wrong.near, "noticed after " + noticed + " m");
+        // The right turn, on a wide curve
+        Route good = new Route(lat, lon, r.steps);
+        double[][] curve = {{980, 0, 5}, {990, 3, 25}, {995, 10, 60}, {997, 20, 80}, {999, 30, 90}, {1000, 45, 90}};
+        good.moved(33 + 900 * k, -87, 5, 0);
+        for (double[] c : curve) check(good.moved(33 + c[0] * k, -87 + c[1] * e, 5, c[2]) && good.near, "the curve");
+        // The opposite way on the same road
+        Route back = new Route(lat, lon, r.steps);
+        back.moved(33 + 600 * k, -87, 5, 0);
+        int fixes = 0;
+        for (int d = 590; d > 400 && back.moved(33 + d * k, -87, 5, 180); d -= 10) fixes++;
+        check(fixes == 3, "the opposite way: " + fixes);
+        check(r.via().equals("B") && near(r.seconds(), 190, 1), "the main street");
+        // The time to the goal follows the pace of the driver, less so for what is far
+        Route slow = new Route(lat, lon, r.steps);
+        double free = slow.secondsToGo();
+        check(near(free, slow.secondsLeft, 0.01), "free road");
+        slow.pace = 2;
+        check(near(slow.secondsToGo(), 2 * free, 0.01), "slow road");
+        slow.secondsLeft = 3600;
+        check(near(slow.secondsToGo(), 2400 + 3600, 0.01), "a long way");
         String[][] texts = {{"30", "100 ft"}, {"290", "950 ft"}, {"805", "0.5 mi"}, {"32187", "20 mi"}};
         for (String[] t : texts) check(Route.distance(Double.parseDouble(t[0]), true).equals(t[1]), t[0] + " m is " + Route.distance(Double.parseDouble(t[0]), true));
         check(Route.distance(44, false).equals("40 m") && Route.distance(420, false).equals("400 m") && Route.distance(1540, false).equals("1.5 km"), "kilometers");
