@@ -144,6 +144,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     @Override public void onDestroy() {
         running = null;
         demo = null;
+        showTheme = null;
         route = null;
         preview = false;
         options = List.of();
@@ -468,9 +469,11 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         bearing = (float) p[2];
         accuracy = 0;
         moved(p[0], p[1]);
+        sendZoom();
     }
 
     private Route showRoute;
+    private static volatile Theme showTheme; // of the demo; null: that of the driver
 
     /** tell: the gauge does not know it yet */
     private void endShow(boolean tell) {
@@ -478,6 +481,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         if (tell) { link.send(SHOW, new byte[]{0}); showNotBefore = SystemClock.elapsedRealtime() + 3000; }
         if (!GAUGE.equals(demo)) return;
         demo = null;
+        showTheme = null;
         route = showRoute = null;
         goal = problem = "";
         speed = 0;
@@ -495,13 +499,16 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     boolean gaugeReady() { return link.ready(); }
 
     @Override public void carSays(byte[] d) {
-        if (d.length == 7 && d[0] == 5) {
+        if (d.length >= 7 && d[0] == 5) {
+            String name = new String(d, 7, d.length - 7, StandardCharsets.US_ASCII);
             showAt = SystemClock.elapsedRealtime();
             show(((d[2] & 255) | (d[3] & 255) << 8) / 65535.0, ((d[4] & 255) | (d[5] & 255) << 8) / 100.0, d[6]);
+            if (GAUGE.equals(demo)) showTheme = Theme.named(name).name.equals(name) ? Theme.named(name) : null;
             return;
         }
         if (d.length == 2 && d[0] == 5) {
             endShow(false);
+            sendColors();
             sendDrive(); // the gauge has forgotten it
             return;
         }
@@ -553,7 +560,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         handler.post(() -> link.send(NOTE, ByteBuffer.allocate(1 + text.length).put((byte) kind).put(text).array()));
     }
 
-    static double usualZoom(double speed) { return 16.6 - Math.min(1.8, speed / 18); } // nearer in town, farther on the highway
+    static double usualZoom(double speed) { return (GAUGE.equals(demo) ? 17.4 : 16.6) - Math.min(1.8, speed / 18); } // nearer in town, farther on the highway
 
     /** On the map of the phone, for a zoom level */
     static double metersPerDp(double lat, double zoom) { return 78271.517 * Math.cos(Math.toRadians(lat)) / Math.pow(2, zoom); }
@@ -595,6 +602,8 @@ public class GaugeService extends Service implements GaugeLink.Listener {
 
     /** The theme that was chosen; with the automatic change a light one by day and a dark one by night */
     static Theme theme(Context c) {
+        Theme now = showTheme;
+        if (now != null) return now;
         SharedPreferences s = settings(c);
         Theme t = Theme.named(s.getString("theme", "Vice"));
         if (!s.getBoolean("autoTheme", false)) return t;
@@ -979,7 +988,6 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         sendHome();
         sendColors();
         sendDrive();
-        sendZoom();
     }
 
     /** Without the phone, and after its demo, the gauge does not know the drive any more */
@@ -996,6 +1004,8 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         sendLine();
         sendTurn();
         sendLimit();
+        scaleSent = -1;
+        sendZoom();
     }
 
     @Override public void tileSent(long key) {
