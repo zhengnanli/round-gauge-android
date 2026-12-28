@@ -10,6 +10,24 @@ public class RouteTest {
     }
     private static boolean near(double a, double b, double by) { return Math.abs(a - b) <= by; }
 
+    /** Reads a piece as the gauge does: the number of points, or -1 when an end is more than 1 m off */
+    private static int piece(byte[] b, double lat0, double lon0, double lat1, double lon1) {
+        java.nio.ByteBuffer in = java.nio.ByteBuffer.wrap(b).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        int x = in.getInt(), y = in.getInt(), n = 1;
+        boolean ok = beside(x, y, lat0, lon0);
+        for (; in.hasRemaining(); n++) { x += step(in); y += step(in); }
+        return ok && beside(x, y, lat1, lon1) ? n : -1;
+    }
+    private static int step(java.nio.ByteBuffer in) {
+        int v = 0, c, shift = 0;
+        do { c = in.get(); v |= (c & 127) << shift; shift += 7; } while (c < 0);
+        return v >>> 1 ^ -(v & 1);
+    }
+    private static boolean beside(int x, int y, double lat, double lon) {
+        double w = 1 << 26, la = Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1 - 2 * y / w)))), lo = x / w * 360 - 180;
+        return near(la, lat, 1 / 111195.0) && near(lo, lon, 1.2 / 111195.0);
+    }
+
     public static void main(String[] args) {
         // 1 km north, then 1 km east, then back west on the same street for 500 m
         final double k = 1 / 111195.0, e = k / Math.cos(Math.toRadians(33));
@@ -29,6 +47,12 @@ public class RouteTest {
         for (int d = 0; d <= 2000; d += 20) check(f.moved(d < 1000 ? 33 + d * k : lat[1], d < 1000 ? -87 : -87 + (d - 1000) * e, 5) && !f.arrived, "drive " + d);
         for (int d = 20; d <= 490; d += 20) check(f.moved(lat[1], lon[2] - d * e, 5), "back " + d);
         check(f.arrived && f.left < 25, "arrival");
+        check(piece(r.piece(500, 1300, 500), 33 + 500 * k, -87, 33 + 1000 * k, -87 + 300 * e) == 3, "a piece of the line");
+        check(piece(r.piece(-500, 9000, 500), 33, -87, 33 + 1000 * k, -87 + 500 * e) == 4, "all of the line");
+        double[] many = new double[3000], same = new double[3000];
+        for (int i = 0; i < 3000; i++) { many[i] = 33 + 5 * i * k; same[i] = -87; }
+        int bytes = new Route(many, same, List.of()).piece(0, 9000, 500).length;
+        check(bytes > 490 && bytes <= 500, "a long piece has " + bytes + " bytes");
         String[][] texts = {{"30", "100 ft"}, {"290", "950 ft"}, {"805", "0.5 mi"}, {"32187", "20 mi"}};
         for (String[] t : texts) check(Route.distance(Double.parseDouble(t[0]), true).equals(t[1]), t[0] + " m is " + Route.distance(Double.parseDouble(t[0]), true));
         check(Route.distance(44, false).equals("40 m") && Route.distance(420, false).equals("400 m") && Route.distance(1540, false).equals("1.5 km"), "kilometers");

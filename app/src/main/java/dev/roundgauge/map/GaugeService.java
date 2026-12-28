@@ -33,7 +33,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     static volatile boolean onMap = true; // the phone has the map of this place
     static volatile String goal = "", problem = ""; // the name of the destination; why there is no route
 
-    private static final int POSITION = 1, TILE = 2, ROAD = 5, CLOCK = 7, HOME = 8; // main/map.h of the gauge
+    private static final int POSITION = 1, TILE = 2, ROAD = 5, TURN = 3, ARROW = 4, CLOCK = 7, HOME = 8, LINE = 9; // main/map.h of the gauge
     private static final double UNITS = 4096, WORLD = 1 << 26;
     private static final double REACH_M = 900;  // farther than the gauge shows
     private static final int GAUGE_TILES = 6;   // TILES in main/map.c of the gauge
@@ -56,6 +56,10 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     private boolean havePosition;
     private long square = -1; // the tile under the car
     private String road = "";
+    private Route lineOf; // the route that the gauge shows a piece of; null: none
+    private double lineAt;
+    private byte[] turnSent = {};
+    private int arrowSent = -1;
     private long demoStart;
     // Navigation; on the handler's thread
     private double goalLat, goalLon, accuracy;
@@ -201,6 +205,8 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         handler.removeCallbacks(between);
         if (fix.route != null) { place(fix.lat, fix.lon); bearing = (float) fix.bearing; handler.postDelayed(between, 200); }
         sendPosition();
+        sendLine();
+        sendTurn();
         wantTiles();
         String name = roadHere();
         if (name != null && !name.equals(road)) { road = name; sendRoad(); }
@@ -277,6 +283,8 @@ public class GaugeService extends Service implements GaugeLink.Listener {
             search++;
             finding = false;
             route = null;
+            sendLine();
+            sendTurn();
             goal = problem = "";
             voice.silence();
             if (ROUTE.equals(demo)) { demo = null; handler.removeCallbacks(demoStep); }
@@ -333,6 +341,8 @@ public class GaugeService extends Service implements GaugeLink.Listener {
                 if (r == null) { if (route == null) { problem = w; } return; }
                 problem = "";
                 route = r;
+                sendLine();
+                sendTurn();
                 said = 0;
                 Log.i(TAG, (first ? "route: " : "new route: ") + Math.round(r.length()) + " m, " + r.steps.size() + " steps" + (r.tolls ? ", with tolls" : "") + ", found in " + (SystemClock.elapsedRealtime() - asked) + " ms");
                 if (first) voice.say(r.steps.get(0).late);
@@ -479,6 +489,35 @@ public class GaugeService extends Service implements GaugeLink.Listener {
                 .putShort((short) (bearing * 100)).putShort((short) (Math.min(speed, 600) * 100)).putShort((short) (metersPerUnit * 10000)).put(demo == null ? new byte[0] : new byte[]{1}).array());
     }
 
+    /** The route from 500 m behind the car to 2.5 km ahead, more than the gauge shows. It fits in one Bluetooth packet. */
+    private void sendLine() {
+        Route r = route;
+        if (!link.ready() || r == lineOf && (r == null || Math.abs(r.done - lineAt) < 400)) return;
+        lineOf = r;
+        lineAt = r == null ? 0 : r.done;
+        link.send(LINE, r == null ? new byte[0] : r.piece(r.done - 500, r.done + 2500, 500));
+    }
+
+    /** The next turn: its arrow, the distance and the street, and the time and distance to the goal */
+    private void sendTurn() {
+        if (!link.ready()) return;
+        Route r = route;
+        byte[] turn = {};
+        if (r != null) {
+            Route.Step next = r.next();
+            long min = Math.round(r.secondsLeft / 60);
+            boolean miles = miles(this);
+            String street = latin(next.type >= 4 && next.type <= 6 ? goal : next.street.isEmpty() ? next.text : next.street);
+            String arrival = (min < 60 ? min + " min" : min / 60 + " h " + min % 60 + " min") + "  " + Route.distance(r.left, miles) + "  "
+                    + java.time.LocalTime.now().plusSeconds((long) r.secondsLeft).format(java.time.format.DateTimeFormatter.ofPattern("H:mm", Locale.US));
+            byte[] text = (Route.distance(r.toStep, miles) + "\0" + street + "\0" + arrival + "\0").getBytes(StandardCharsets.US_ASCII);
+            turn = ByteBuffer.allocate(2 + text.length).order(ByteOrder.LITTLE_ENDIAN).putShort((short) Math.min(65535, Math.round(r.toStep))).put(text).array();
+            if (arrowSent != next.type) { arrowSent = next.type; link.send(ARROW, TurnView.forGauge(next.type)); }
+        }
+        if (!java.util.Arrays.equals(turn, turnSent)) link.send(TURN, turn);
+        turnSent = turn;
+    }
+
     private void sendRoad() { link.send(ROAD, road.getBytes(StandardCharsets.US_ASCII)); }
 
     @Override public void linkChanged(String state, boolean ready) {
@@ -488,10 +527,15 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         tilesLost();
         onCard.clear();
         road = "";
+        lineOf = null; // the gauge forgets the route without the phone
+        turnSent = new byte[0];
+        arrowSent = -1;
         if (!ready) return;
         handler.post(setClock);
         if (havePosition) { sendPosition(); wantTiles(); }
         sendHome();
+        sendLine();
+        sendTurn();
     }
 
     @Override public void tileSent(long key) {
@@ -519,5 +563,8 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     @Override public void tilesLost() {
         sent.clear();
         queued.clear();
+        lineAt = -1e9; // these may be lost too: once more
+        turnSent = null;
+        arrowSent = -1;
     }
 }

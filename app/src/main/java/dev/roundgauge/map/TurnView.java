@@ -6,19 +6,31 @@ import android.view.View;
 
 /** The arrow of the next turn. */
 final class TurnView extends View {
-    private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), solid = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private int type;
-
-    TurnView(Context c) {
-        super(c);
+    private static final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), solid = new Paint(Paint.ANTI_ALIAS_FLAG);
+    static {
         line.setColor(Color.WHITE);
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeWidth(9);
         line.setStrokeJoin(Paint.Join.ROUND);
         solid.setColor(Color.WHITE);
     }
+    private int type;
+
+    TurnView(Context c) { super(c); }
 
     void show(int newType) { if (newType != type) { type = newType; invalidate(); } }
+
+    /** The arrow for the gauge: 64 x 64 values of 4 bits, the left one of two in the low bits (MAP_ARROW in its main/map.h) */
+    static byte[] forGauge(int type) {
+        Bitmap b = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+        draw(new Canvas(b), type);
+        int[] p = new int[64 * 64];
+        b.getPixels(p, 0, 64, 0, 0, 64, 64);
+        b.recycle();
+        byte[] out = new byte[p.length / 2];
+        for (int i = 0; i < p.length; i++) out[i / 2] |= (byte) ((p[i] >>> 24) * (p[i] >> 16 & 255) / 255 >> 4 << 4 * (i % 2)); // white: 15
+        return out;
+    }
 
     /** Degrees to the right, for the types of Valhalla. */
     private static int angle(int type) {
@@ -35,8 +47,12 @@ final class TurnView extends View {
         }
     }
 
-    @Override protected void onDraw(Canvas c) { // in a square of 64
+    @Override protected void onDraw(Canvas c) {
         c.scale(getWidth() / 64f, getHeight() / 64f);
+        draw(c, type);
+    }
+
+    private static void draw(Canvas c, int type) { // in a square of 64
         if (type >= 4 && type <= 6) { // the destination: a pin
             Path pin = new Path();
             pin.addCircle(32, 24, 17, Path.Direction.CW);
@@ -77,7 +93,7 @@ final class TurnView extends View {
         head(c, ex, ey, a);
     }
 
-    private void head(Canvas c, float x, float y, float angle) {
+    private static void head(Canvas c, float x, float y, float angle) {
         c.save();
         c.translate(x, y);
         c.rotate(angle);

@@ -106,6 +106,46 @@ public final class Route {
         return new double[]{lat[i] + t * (lat[i + 1] - lat[i]), lon[i] + t * (lon[i + 1] - lon[i]), bearing(i)};
     }
 
+    /**
+     * The line between two places, in meters from the start, for the gauge (MAP_ROUTE in its main/map.h): x, y of the
+     * first point (i32, 1/4096 of a z14 tile), then zigzag varint steps. It ends sooner when it would be longer than most bytes.
+     */
+    public byte[] piece(double from, double to, int most) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        from = Math.max(0, from);
+        to = Math.min(length(), to);
+        double[] first = at(from), last = at(to);
+        int x = unitX(first[1]), y = unitY(first[0]);
+        for (int v : new int[]{x, y}) for (int i = 0; i < 4; i++) out.write(v >> 8 * i);
+        for (int i = 0; i <= lat.length; i++) {
+            boolean end = i == lat.length || along[i] >= to;
+            if (!end && along[i] <= from) continue;
+            int nx = unitX(end ? last[1] : lon[i]), ny = unitY(end ? last[0] : lat[i]);
+            if (Math.abs(nx - x) + Math.abs(ny - y) >= 4 || end) { // 2 m
+                byte[] step = new byte[10];
+                int n = varint(step, varint(step, 0, nx - x), ny - y);
+                if (out.size() + n > most) break;
+                out.write(step, 0, n);
+                x = nx;
+                y = ny;
+            }
+            if (end) break;
+        }
+        return out.toByteArray();
+    }
+
+    private static int varint(byte[] to, int at, int v) {
+        for (v = v << 1 ^ v >> 31; (v & ~127) != 0; v >>>= 7) to[at++] = (byte) (v & 127 | 128);
+        to[at++] = (byte) v;
+        return at;
+    }
+
+    private static int unitX(double lon) { return (int) Math.round((lon + 180) / 360 * (1 << 26)); }
+    private static int unitY(double lat) {
+        double s = Math.toRadians(lat);
+        return (int) Math.round((1 - Math.log(Math.tan(s) + 1 / Math.cos(s)) / Math.PI) / 2 * (1 << 26));
+    }
+
     private double bearing(int i) {
         return (Math.toDegrees(Math.atan2((lon[i + 1] - lon[i]) * Math.cos(Math.toRadians(lat[i])), lat[i + 1] - lat[i])) + 360) % 360;
     }

@@ -62,7 +62,7 @@ files on its SD card.
 ## With the gauge
 
 The app finds the gauge over Bluetooth. The menu shows the connection. The gauge takes the roads from its SD card. Where the
-card has no map, the app sends them. The messages are described in
+card has no map, the app sends them. During navigation the gauge also shows the route and the next turn. The messages are described in
 [`main/map.h`](https://github.com/zhengnanli/round-gauge/blob/main/main/map.h) of the gauge.
 
 Some phones stop an app soon after they are locked. The app asks once for permission to go on; without it the map on
