@@ -48,7 +48,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 To make the files, you need Python 3 and Java 21. The script downloads OpenStreetMap data from
 [Geofabrik](https://download.geofabrik.de) and converts them with [Planetiler](https://github.com/onthegomap/planetiler)
 and [Valhalla](https://github.com/valhalla/valhalla). It adds places to the search from
-[Overture Maps](https://overturemaps.org), which knows many shops and restaurants that OpenStreetMap does not have. Then open the app once, and copy the files over USB:
+[Overture Maps](https://overturemaps.org), which knows many shops, restaurants and addresses that OpenStreetMap does not have. Then open the app once, and copy the files over USB:
 
 ```sh
 tools/make_map.sh ~/maps us/california/norcal europe/monaco

@@ -37,6 +37,34 @@ final class Places implements AutoCloseable {
         return other == null ? found : look(new Query(other), lat, lon);
     }
 
+    /** The house on each street that fits the rest of the search. Without such a house, the streets. */
+    private void houses(Query q, double lat, double lon, List<Place> found, java.util.Map<Place, Double> score) {
+        String number = q.words.get(0);
+        Query rest = new Query(String.join(" ", q.words.subList(1, q.words.size())));
+        if (rest.matches.isEmpty()) return;
+        List<String> values = new ArrayList<>(rest.matches);
+        StringBuilder some = new StringBuilder();
+        for (int i = 0; i < values.size(); i++) some.append(i == 0 ? "" : " UNION ").append("SELECT docid FROM words WHERE words MATCH ?");
+        String near = String.format(Locale.US, " ORDER BY (p.lat - %1$.6f) * (p.lat - %1$.6f) + (p.lon - %2$.6f) * (p.lon - %2$.6f) * %3$.6f LIMIT 100", lat, lon, Math.pow(Math.cos(Math.toRadians(lat)), 2));
+        String streets = " WHERE p.kind = 'Street' AND p.id IN (" + some + ")" + near;
+        for (SQLiteDatabase db : all) try {
+            boolean there = false;
+            try (Cursor c = db.rawQuery("SELECT p.name, p.detail, d.lat / 1e5, d.lon / 1e5 FROM place p JOIN door d ON d.street = p.id AND d.number = '" + number + "'" + streets, values.toArray(new String[0]))) {
+                while (c.moveToNext()) { there = true; add(new Place(number + " " + c.getString(0), c.getString(1), c.getDouble(2), c.getDouble(3)), "Address", q, lat, lon, found, score); }
+            }
+            if (!there && found.isEmpty()) try (Cursor c = db.rawQuery("SELECT p.name, p.detail, p.lat, p.lon FROM place p" + streets, values.toArray(new String[0]))) {
+                while (c.moveToNext()) add(new Place(c.getString(0), c.getString(1) + "  \u00b7  number " + number + " is not known", c.getDouble(2), c.getDouble(3)), "Street", rest, lat, lon, found, score);
+            }
+        } catch (android.database.sqlite.SQLiteException e) { // a file without the houses by street
+            android.util.Log.w("RoundGauge", "houses", e);
+        }
+    }
+
+    private static void add(Place p, String kind, Query q, double lat, double lon, List<Place> found, java.util.Map<Place, Double> score) {
+        found.add(p);
+        score.put(p, q.score(p.name, kind, Route.meters(lat, lon, p.lat, p.lon)));
+    }
+
     /** The place of a name with its address, as Google Maps writes them. near: the point is close to it. Null: not on the phone */
     Place named(String text, double lat, double lon, boolean near) {
         String[] parts = text.split("\\s*,\\s*");
@@ -68,11 +96,10 @@ final class Places implements AutoCloseable {
         java.util.Map<Place, Double> score = new java.util.HashMap<>();
         for (SQLiteDatabase db : all) try (Cursor c = db.rawQuery(sql, q.matches.toArray(new String[0]))) {
             while (c.moveToNext()) {
-                Place p = new Place(c.getString(0), c.getString(1), c.getDouble(3), c.getDouble(4));
-                found.add(p);
-                score.put(p, q.score(p.name, c.getString(2), Route.meters(lat, lon, p.lat, p.lon)));
+                add(new Place(c.getString(0), c.getString(1), c.getDouble(3), c.getDouble(4)), c.getString(2), q, lat, lon, found, score);
             }
         }
+        if (q.number && q.words.size() > 1) houses(q, lat, lon, found, score);
         found.sort(java.util.Comparator.comparingDouble(score::get));
         List<Place> once = new ArrayList<>(); // the map may have a place twice, as a point and as a building
         for (Place p : found) {

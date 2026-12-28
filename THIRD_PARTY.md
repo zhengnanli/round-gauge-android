@@ -21,4 +21,4 @@ The build downloads these, with the versions in `gradle/libs.versions.toml`:
 
 `tools/make_map.sh` downloads Planetiler (Apache License 2.0), pyvalhalla (MIT) and pyosmium (BSD 2-Clause). The map files that it makes contain
 OpenStreetMap data: if you pass them on, name the OpenStreetMap contributors and the ODbL.
-The places of Overture Maps in `places.db`: © [Overture Maps Foundation](https://docs.overturemaps.org/attribution/), CDLA Permissive 2.0, Apache License 2.0 (Foursquare) and CC0 1.0.
+The places and addresses of Overture Maps in `places.db`: © [Overture Maps Foundation](https://docs.overturemaps.org/attribution/), CDLA Permissive 2.0, Apache License 2.0 (Foursquare) and CC0 1.0. The addresses come from the National Address Database of the USA (public domain) and from [other sources](https://docs.overturemaps.org/attribution/#addresses).
