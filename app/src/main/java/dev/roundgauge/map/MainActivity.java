@@ -843,7 +843,7 @@ public class MainActivity extends Activity {
         battery = main("Allow running while locked", v -> askBattery());
         menu.addView(battery, buttonSize());
         status = text(menu, 14, SOFT);
-        units = main("", v -> { settings().edit().putBoolean("miles", !GaugeService.miles(this)).apply(); refresh(); });
+        units = main("", v -> { settings().edit().putBoolean("miles", !GaugeService.miles(this)).apply(); if (GaugeService.running != null) GaugeService.running.sendUnits(); refresh(); });
         menu.addView(units, buttonSize());
         demo = main("", v -> { if (GaugeService.demo != null) start(null); else start(GaugeService.route != null ? GaugeService.ROUTE : DEMO_ROUTE); menuBox.setVisibility(View.GONE); setFollow(true); });
         menu.addView(demo, buttonSize());
@@ -923,8 +923,8 @@ public class MainActivity extends Activity {
         page.requestApplyInsets();
     }
 
-    /** How the map lies on the screen, in pixels: the car is in the middle of the part without panels, low when the way ahead is up */
-    private double[] room() { return new double[]{wide() ? leftInset + dp(panelWidth() + 12) : 0, northUp ? 0 : page.getHeight() * (wide() ? 0.3 : 0.4), 0, 0}; }
+    /** How the map lies on the screen, in pixels: the car is in the middle of the part without panels, a little low, as on the gauge. N turns the map and does not move the car */
+    private double[] room() { return new double[]{wide() ? leftInset + dp(panelWidth() + 12) : 0, page.getHeight() * (wide() ? 0.15 : 0.2), 0, 0}; }
 
     @Override public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);

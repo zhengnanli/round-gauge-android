@@ -38,7 +38,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     static volatile boolean onMap = true; // the phone has the map of this place
     static volatile String goal = "", problem = ""; // the name of the destination; why there is no route
 
-    private static final int POSITION = 1, TILE = 2, ROAD = 5, TURN = 3, ARROW = 4, CLOCK = 7, HOME = 8, LINE = 9, COLORS = 10, DATE = 11, LIMIT = 12, LANES = 13, NOTE = 14, ZOOM = 15; // main/map.h of the gauge
+    private static final int POSITION = 1, TILE = 2, ROAD = 5, TURN = 3, ARROW = 4, CLOCK = 7, HOME = 8, LINE = 9, COLORS = 10, DATE = 11, LIMIT = 12, LANES = 13, NOTE = 14, ZOOM = 15, MEASURES = 16; // main/map.h of the gauge
     static final int ARRIVED = 1, AREA = 2, MUSIC = 3, CALL = 4; // note_t in main/gauge.h of the gauge
     static volatile int limit; // km/h; 0: not known
     private static final double UNITS = 4096, WORLD = 1 << 26;
@@ -437,6 +437,16 @@ public class GaugeService extends Service implements GaugeLink.Listener {
 
     @Override public void carSays(byte[] d) {
         if (d.length == 1 && d[0] == 2) { findGas(); return; }
+        if (d.length > 1 && d[0] == 4) { // a tap on the map of the gauge; the next one may come soon
+            gaugeTheme = new String(d, 1, d.length - 1, StandardCharsets.US_ASCII);
+            handler.removeCallbacks(takeTheme);
+            if (Theme.named(gaugeTheme).name.equals(gaugeTheme)) handler.postDelayed(takeTheme, 600);
+            return;
+        }
+        if (d.length == 2 && d[0] == 3) { // chosen on the gauge
+            if (miles(this) != (d[1] != 0)) settings(this).edit().putBoolean("miles", d[1] != 0).apply();
+            return;
+        }
         if (d.length != 2 + 2 * Drives.CAR.length || d[0] != 1) return;
         ByteBuffer b = ByteBuffer.wrap(d).order(ByteOrder.LITTLE_ENDIAN);
         b.position(2);
@@ -448,6 +458,9 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         car = all;
         carAt = SystemClock.elapsedRealtime();
     }
+
+    private String gaugeTheme = "";
+    private final Runnable takeTheme = () -> settings(this).edit().putString("theme", gaugeTheme).putBoolean("autoTheme", false).apply(); // the screen looks for it
 
     /** The driver tapped the note "Low fuel" on the gauge. */
     private void findGas() {
@@ -748,7 +761,9 @@ public class GaugeService extends Service implements GaugeLink.Listener {
 
     void themeChanged() { handler.post(this::sendColors); }
 
-    private void sendColors() { link.send(COLORS, theme(this).forGauge()); }
+    private void sendColors() { handler.removeCallbacks(takeTheme); link.send(COLORS, theme(this).forGauge()); }
+
+    void sendUnits() { link.send(MEASURES, new byte[]{(byte) (miles(this) ? 1 : 0)}); }
 
     void homeChanged() { handler.post(this::sendHome); }
 
@@ -892,6 +907,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         if (!ready) return;
         handler.post(setClock);
         if (havePosition) { sendPosition(); wantTiles(); }
+        sendUnits();
         sendHome();
         sendColors();
         sendLine();
