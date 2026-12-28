@@ -6,7 +6,7 @@
 # A region is a path of https://download.geofabrik.de/ such as europe/monaco. For the states of the USA,
 # us/name is enough; California has two parts, us/california/norcal and us/california/socal.
 # *.pmtiles: the map, for both. Copy them to the top folder of a FAT32 card.
-# routes.tar, places.db: roads for the navigation and names for the search, of all regions given. For the phone only.
+# routes.tar, places.db: roads for the navigation and names for the search (also from Overture Maps), of all regions given. For the phone only.
 # Needs curl, Python 3, Java 21 or newer, and about 10 GB of free disk space. The first run also
 # downloads 1.3 GB of coastlines and lakes.
 set -eu
@@ -22,7 +22,8 @@ if [ ! -f planetiler.jar ] || [ "$(sum planetiler.jar)" != "$checksum" ]; then
     curl -fL -o planetiler.jar "https://github.com/onthegomap/planetiler/releases/download/$version/planetiler.jar"
     [ "$(sum planetiler.jar)" = "$checksum" ] || { echo "planetiler.jar is damaged"; exit 1; }
 fi
-[ -x python/bin/valhalla_build_tiles ] || { python3 -m venv python && python/bin/pip install -q pyvalhalla==3.9.3 osmium==4.4.0; }
+[ -x python/bin/valhalla_build_tiles ] || python3 -m venv python
+python/bin/pip install -q pyvalhalla==3.9.3 osmium==4.4.0 duckdb==2.0.1
 files=
 for region in "$@"; do
     case $region in us/*) path=north-america/$region ;; *) path=$region ;; esac

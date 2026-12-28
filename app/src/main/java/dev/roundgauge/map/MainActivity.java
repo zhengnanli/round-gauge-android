@@ -540,7 +540,7 @@ public class MainActivity extends Activity {
         menu.addView(main("Open Google Maps links here", v -> startActivity(new Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + getPackageName())))), buttonSize());
         menu.addView(main("Forget my home", v -> setHome(null)), buttonSize());
         menu.addView(main("Stop and close", v -> { stopService(new Intent(this, GaugeService.class)); finishAndRemoveTask(); }), buttonSize());
-        text(menu, 12, SOFT).setText("\u24d8  Map data \u00a9 OpenStreetMap contributors, \u00a9 OpenMapTiles, Natural Earth. Drawn with MapLibre. Your position goes to the gauge. Where the phone or the gauge "
+        text(menu, 12, SOFT).setText("\u24d8  Map data \u00a9 OpenStreetMap contributors, \u00a9 OpenMapTiles, Natural Earth. More places for the search: Overture Maps Foundation. Drawn with MapLibre. Your position goes to the gauge. Where the phone or the gauge "
                 + "has no map, the app asks OpenFreeMap for the squares it needs. Where it has no roads, it sends the start and the goal of the route to the server of FOSSGIS. A link of Google Maps is opened at Google. "
                 + "Report a fault in the map: openstreetmap.org/fixthemap");
         menuBox = new ScrollView(this);

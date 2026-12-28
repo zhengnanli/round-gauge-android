@@ -23,29 +23,63 @@ final class Places implements AutoCloseable {
             catch (android.database.sqlite.SQLiteException e) { android.util.Log.w("RoundGauge", "places", e); }
     }
 
-    /** The nearest places that have all words; the last word may be incomplete. */
+    /** The places that fit best. Fixes a word with a typing fault when nothing fits. */
     List<Place> find(String text, double lat, double lon) {
+        List<Place> found = look(new Query(text), lat, lon);
+        String less = found.isEmpty() ? new Query(text).shorter() : null;
+        if (less != null) found = look(new Query(text = less), lat, lon);
+        if (!found.isEmpty()) return found;
+        String other = spelled(new Query(text));
+        return other == null ? found : look(new Query(other), lat, lon);
+    }
+
+    private List<Place> look(Query q, double lat, double lon) {
         List<Place> found = new ArrayList<>();
-        StringBuilder words = new StringBuilder();
-        for (String w : text.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")) if (!w.isEmpty()) words.append(w).append("* ");
-        if (words.length() == 0) return found;
-        // A place with just this name first, then by distance
-        String far = String.format(Locale.US, "(lat - %1$.6f) * (lat - %1$.6f) + (lon - %2$.6f) * (lon - %2$.6f) * %3$.6f",
-                lat, lon, Math.pow(Math.cos(Math.toRadians(lat)), 2));
-        for (SQLiteDatabase db : all) try (Cursor c = db.rawQuery("SELECT name, detail, lat, lon FROM place WHERE id IN (SELECT docid FROM words WHERE words MATCH ?) "
-                + "ORDER BY kind IN ('City', 'Town') AND name = ? COLLATE NOCASE DESC, " + far + " LIMIT 30", new String[]{words.toString().trim(), text.trim()})) {
-            while (c.moveToNext()) found.add(new Place(c.getString(0), c.getString(1), c.getDouble(2), c.getDouble(3)));
+        if (q.matches.isEmpty()) return found;
+        StringBuilder some = new StringBuilder();
+        for (int i = 0; i < q.matches.size(); i++) some.append(i == 0 ? "" : " UNION ").append("SELECT docid FROM words WHERE words MATCH ?");
+        // The nearest ones, addresses last: a street of 500 houses must not hide the rest. The best of them are chosen below.
+        String sql = String.format(Locale.US, "SELECT name, detail, kind, lat, lon FROM place WHERE name IS NOT NULL AND id IN (%4$s) ORDER BY kind = 'City' DESC, "
+                + "((lat - %1$.6f) * (lat - %1$.6f) + (lon - %2$.6f) * (lon - %2$.6f) * %3$.6f) * CASE kind WHEN 'Address' THEN 400 WHEN 'Street' THEN 9 ELSE 1 END LIMIT 300",
+                lat, lon, Math.pow(Math.cos(Math.toRadians(lat)), 2), some);
+        java.util.Map<Place, Double> score = new java.util.HashMap<>();
+        for (SQLiteDatabase db : all) try (Cursor c = db.rawQuery(sql, q.matches.toArray(new String[0]))) {
+            while (c.moveToNext()) {
+                Place p = new Place(c.getString(0), c.getString(1), c.getDouble(3), c.getDouble(4));
+                found.add(p);
+                score.put(p, q.score(p.name, c.getString(2), Route.meters(lat, lon, p.lat, p.lon)));
+            }
         }
-        if (all.size() < 2) return found;
-        found.sort(java.util.Comparator.comparing((Place p) -> !(p.name.equalsIgnoreCase(text.trim()) && (p.detail.equals("City") || p.detail.equals("Town"))))
-                .thenComparingDouble(p -> Route.meters(lat, lon, p.lat, p.lon)));
-        List<Place> once = new ArrayList<>(); // two maps may have the same place
+        found.sort(java.util.Comparator.comparingDouble(score::get));
+        List<Place> once = new ArrayList<>(); // the map may have a place twice, as a point and as a building
         for (Place p : found) {
             boolean twin = false;
-            for (Place q : once) twin |= q.name.equals(p.name) && Route.meters(p.lat, p.lon, q.lat, q.lon) < 40;
+            for (Place o : once) twin |= o.name.equals(p.name) && Route.meters(p.lat, p.lon, o.lat, o.lon) < 60;
             if (!twin && once.size() < 30) once.add(p);
         }
         return once;
+    }
+
+    /** The search with the word that has a typing fault put right; null: no idea */
+    private String spelled(Query q) {
+        for (int i = 0; i < q.words.size(); i++) {
+            String typed = q.words.get(i), best = null;
+            if (typed.length() < 4 || !typed.matches("\\p{L}+")) continue;
+            int least = 9, often = 0;
+            boolean known = false;
+            for (SQLiteDatabase db : all) try (Cursor c = db.rawQuery("SELECT word, n FROM term WHERE word >= ? AND word < ?", new String[]{typed.substring(0, 1), typed.substring(0, 1) + "\uffff"})) {
+                while (c.moveToNext()) {
+                    String w = c.getString(0);
+                    int f = Query.faults(typed, w), n = c.getInt(1);
+                    if (f == 0) known = true;
+                    if (f < least || f == least && f < 9 && n > often) { least = f; often = n; best = w; }
+                }
+            } catch (android.database.sqlite.SQLiteException e) { // a file from before the words
+                android.util.Log.w("RoundGauge", "words", e);
+            }
+            if (!known && best != null) return q.with(i, best);
+        }
+        return null;
     }
 
     /** The markers in some map squares of zoom 12, as GeoJSON */

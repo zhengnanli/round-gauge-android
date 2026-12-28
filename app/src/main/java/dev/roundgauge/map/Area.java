@@ -239,6 +239,11 @@ final class Area {
                     mark.executeInsert();
                 }
                 db.execSQL("INSERT INTO words(docid, name, detail) SELECT id, name, detail FROM place");
+                java.util.Map<String, Integer> often = new java.util.HashMap<>();
+                for (Name n : all) for (String w : new HashSet<>(Query.split(n.name))) if (w.length() > 3 && w.matches("\\p{L}+")) often.merge(w, 1, Integer::sum);
+                db.execSQL("CREATE TABLE term(word TEXT PRIMARY KEY, n INTEGER) WITHOUT ROWID");
+                SQLiteStatement term = db.compileStatement("INSERT INTO term VALUES(?, ?)");
+                for (java.util.Map.Entry<String, Integer> e : often.entrySet()) { term.bindString(1, e.getKey()); term.bindLong(2, e.getValue()); term.executeInsert(); }
                 db.execSQL("CREATE INDEX mark_square ON mark(square)");
                 db.setTransactionSuccessful();
                 db.endTransaction();

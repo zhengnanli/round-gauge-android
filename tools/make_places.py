@@ -1,13 +1,20 @@
 #!/usr/bin/env python3
-"""Make the search file of the phone app from OpenStreetMap data: places, streets and addresses.
+"""Make the search file of the phone app: places, streets and addresses of OpenStreetMap, and more places of Overture Maps.
 
-make_places.py out.db region.osm.pbf...     (tools/make_map.sh calls it; needs the package osmium)
+make_places.py out.db region.osm.pbf...     (tools/make_map.sh calls it; needs the packages osmium and duckdb)
+
+Beside each region.osm.pbf there must be its outline, region.poly. Overture is read over the internet.
 """
+import collections
 import math
+import re
 import sqlite3
 import sys
+import unicodedata
+import urllib.request
 from pathlib import Path
 
+import duckdb
 import osmium
 
 # Tag, value: what the app shows. The first match counts. PlaceKind.java has the icons for the names.
@@ -36,6 +43,16 @@ MARKS = {"Bank": "bank", "Gas station": "fuel", "Charging station": "charge", "S
 TOWNS = ("city", "town", "village")
 ROADS = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street"}
 CELL = 0.25  # degrees
+OVERTURE = "overturemaps-us-west-2"  # the public store of Overture Maps
+# Their categories that have a name in KINDS. The others keep their own: "home_service" is "Home service"
+SAME = {"bank_or_credit_union": "Bank", "atm": "ATM", "gas_station": "Gas station", "fueling_station": "Gas station",
+        "ev_charging_station": "Charging station", "hospital": "Hospital", "primary_care_or_general_clinic": "Clinic", "dental_clinic": "Dentist",
+        "pharmacy_and_drug_store": "Pharmacy", "police_station": "Police", "fire_station": "Fire station", "restaurant": "Restaurant",
+        "casual_eatery": "Restaurant", "fast_food_restaurant": "Fast food", "coffee_shop": "Cafe", "cafe": "Cafe", "bar": "Bar",
+        "dance_club": "Night club", "college_university": "College", "elementary_school": "School", "middle_school": "School",
+        "high_school": "School", "christian_place_of_worship": "Place of worship", "grocery_store": "Supermarket",
+        "convenience_store": "Convenience store", "auto_dealer": "Car dealer", "vehicle_parts_store": "Car parts", "shopping_mall": "Mall",
+        "stadium_arena": "Stadium", "movie_theater": "Cinema"}
 
 
 def kind_of(tags):
@@ -87,6 +104,61 @@ def read(path, towns, places, streets, addresses):
             addresses.append((f"{number} {street}", tags.get("addr:city"), *at))
 
 
+def spaced(name):
+    """GoldenGateNoodleBBQ is Golden Gate Noodle BBQ. Two capitals are not enough: McDonald's, AutoZone"""
+    return re.sub(r"\S+", lambda m: re.sub(r"(?<=[a-z])(?=[A-Z])", " ", m[0]) if len(re.findall(r"[a-z](?=[A-Z])", m[0])) > 1 else m[0], name)
+
+
+def overture(regions):
+    """The places of Overture Maps in the regions: name, kind, lat, lon. Without closed and doubtful ones."""
+    with urllib.request.urlopen(f"https://{OVERTURE}.s3.amazonaws.com/?list-type=2&prefix=release/&delimiter=/") as answer:
+        release = max(re.findall(r"<Prefix>(release/[\d.-]+)/</Prefix>", answer.read().decode()))
+    db = duckdb.connect()
+    db.execute("INSTALL httpfs; LOAD httpfs; INSTALL spatial; LOAD spatial; SET s3_region='us-west-2'; SET memory_limit='4GB'; SET threads=4")
+    found = []
+    for r in regions:
+        rings, ring = [], []
+        for line in Path(r.removesuffix(".osm.pbf") + ".poly").read_text().splitlines()[1:]:
+            part = line.split()
+            if len(part) == 2 and line[0].isspace():
+                ring.append((float(part[0]), float(part[1])))
+            elif part == ["END"] and ring:
+                rings.append(ring)
+                ring = []
+        shape = "MULTIPOLYGON(" + ",".join("((" + ",".join(f"{x} {y}" for x, y in [*p, p[0]]) + "))" for p in rings) + ")"
+        x, y = [p[0] for q in rings for p in q], [p[1] for q in rings for p in q]
+        found += db.execute(f"""SELECT names.primary, basic_category, bbox.ymin, bbox.xmin
+            FROM read_parquet('s3://{OVERTURE}/{release}/theme=places/type=place/*')
+            WHERE bbox.xmin BETWEEN {min(x)} AND {max(x)} AND bbox.ymin BETWEEN {min(y)} AND {max(y)}
+              AND names.primary IS NOT NULL AND confidence >= 0.6 AND coalesce(operating_status, 'open') = 'open'
+              AND sources[1].dataset != 'BrightQuery' -- registered firms, often at the home of the owner
+              AND ST_Contains(ST_GeomFromText('{shape}'), ST_Point(bbox.xmin, bbox.ymin))
+            ORDER BY confidence DESC, id""").fetchall()
+    return [(spaced(n.strip()), SAME.get(c) or (c or "place").replace("_", " ").capitalize(), a, b) for n, c, a, b in found]
+
+
+def new_ones(places, more):
+    """Those of more that places does not have: no place with the same name, or a longer or shorter one, within about 200 m"""
+    near, new = {}, []
+
+    def add(name, lat, lon):
+        near.setdefault((int(lat // 0.002), int(lon // 0.002)), []).append(name)
+
+    def plain(name):
+        return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKD", name.lower()))
+
+    for n, _, a, b in places:
+        add(plain(n), a, b)
+    for n, k, a, b in more:
+        p, y, x = plain(n), int(a // 0.002), int(b // 0.002)
+        if len(p) < 2 or any(p == o or min(len(p), len(o)) > 4 and (p.startswith(o) or o.startswith(p))
+                             for i in (-1, 0, 1) for j in (-1, 0, 1) for o in near.get((y + i, x + j), ())):
+            continue
+        add(p, a, b)
+        new.append((n, k, a, b))
+    return new
+
+
 def town(towns, lat, lon, memo={}):
     """The nearest city, town or village; a large one reaches farther. Looked up on a grid of about 1 km."""
     key = round(lat, 2), round(lon, 2)
@@ -116,12 +188,28 @@ def add_marks(db):
     return len(rows)
 
 
+def add_terms(db):
+    """The words of the names and how often each occurs: the app looks here when a word has a typing fault"""
+    seen = collections.Counter()
+    for (name,) in db.execute("SELECT name FROM place WHERE kind != 'Address' AND name IS NOT NULL"):
+        plain = "".join(c for c in unicodedata.normalize("NFD", name.lower()) if not unicodedata.combining(c))
+        seen.update(set(re.findall(r"[^\W\d_]{4,}", re.sub(r"['\u2019]s\b", "s", plain))))
+    db.executescript("DROP TABLE IF EXISTS term; CREATE TABLE term(word TEXT PRIMARY KEY, n INTEGER) WITHOUT ROWID;")
+    db.executemany("INSERT INTO term VALUES(?, ?)", sorted((w, n) for w, n in seen.items() if n > 1))
+    return sum(n > 1 for n in seen.values())
+
+
 def main():
     out, *regions = sys.argv[1:]
     towns, places, streets, addresses = {}, [], [], []
     for r in regions:
         read(r, towns, places, streets, addresses)
-    rows = [(n, k if k in ("City", "Town", "Village") else f"{k}, {t}" if (t := town(towns, a, b)) else k, k, a, b) for n, k, a, b in places]
+    more = new_ones(places, overture(regions))
+
+    def detailed(some):
+        return [(n, k if k in ("City", "Town", "Village") else f"{k}, {t}" if (t := town(towns, a, b)) else k, k, a, b) for n, k, a, b in some]
+
+    rows = detailed(places)
     one = {}  # a street has many ways: one row for each town
     for n, a, b in streets:
         one.setdefault((n, town(towns, a, b)), (a, b))
@@ -137,14 +225,17 @@ def main():
     db.executescript("""
         CREATE TABLE place(id INTEGER PRIMARY KEY, name TEXT, detail TEXT, kind TEXT, lat REAL, lon REAL);
         CREATE VIRTUAL TABLE words USING fts4(content="place", name, detail, tokenize=unicode61);""")
-    db.executemany("INSERT INTO place(name, detail, kind, lat, lon) VALUES(?, ?, ?, round(?, 6), round(?, 6))", rows)
+    insert = "INSERT INTO place(name, detail, kind, lat, lon) VALUES(?, ?, ?, round(?, 6), round(?, 6))"
+    db.executemany(insert, rows)
+    add_marks(db)  # only of OpenStreetMap, as in the map files
+    db.executemany(insert, detailed(more))
     db.executescript("INSERT INTO words(docid, name, detail) SELECT id, name, detail FROM place; INSERT INTO words(words) VALUES('optimize');")
-    add_marks(db)
+    add_terms(db)
     db.commit()
     db.execute("VACUUM")
     db.close()
     part.replace(out)
-    print(f"{out}: {len(places)} places, {len(one)} streets, {len(homes)} addresses")
+    print(f"{out}: {len(places)} places, {len(more)} more of Overture, {len(one)} streets, {len(homes)} addresses")
 
 
 if __name__ == "__main__":
