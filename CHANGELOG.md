@@ -1,5 +1,13 @@
 # Changes
 
+## Not released yet
+
+- One panel at a time: the results of a search, a place, the menu and the route no longer lie on top of each other.
+- On its side, the keyboard no longer covers the whole screen, and the results stay above it.
+- The home is set in the menu, not on the card of each place. The switches for tolls and highways are with the routes.
+- The sign with the speed goes away at standstill when there is no route.
+- The arrow no longer blinks when you start to move the map.
+
 ## 1.0.0 (December 28, 2026)
 
 The first release.

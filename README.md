@@ -20,11 +20,12 @@ sends the position over Bluetooth, so that the gauge can draw its own map.
 ## What it does
 
 - **Search** for places, streets and addresses, or tap a sign or hold a point on the map. Links to places from other apps open here too.
+- **Quick search:** Home, my car, banks, gas, food and more, below the search. An empty search shows the last places; hold one to remove it.
 - **Turn by turn:** the next two turns, the arrival time, and a voice. It finds a new route when you leave the old one.
 - **Choice of routes:** up to three at the start, with the time on the map, the distance and the main road. A tap on the map or on a button takes another one. "Start" begins the guidance, here and on the gauge, and "End" stops it.
 - **New route:** after a wrong turn, mostly within 4 to 6 seconds, also without the internet.
 - **No highways:** a switch beside the one for tolls. When it is off, the fastest way is first.
-- **No tolls:** on the card of a place and during the drive. Where no way is free of tolls, it takes one with few.
+- **No tolls:** before the start and during the drive. Where no way is free of tolls, it takes one with few.
 - **While you drive** the driven part of the route turns gray. More than 3 km before a turn it only says which road to stay on. The button with three dots shows the other routes and the switches.
 - **Zoom:** with two fingers, or with + and -, also during the navigation. The gauge shows the same width of ground as the phone.
 - **N** keeps north up. "Center" and the round button return to your position.
@@ -34,10 +35,11 @@ sends the position over Bluetooth, so that the gauge can draw its own map.
   coordinates into the search. To open such links with one tap, use "Open Google Maps links here" in the menu.
 - **Themes:** Vice, Night, Day, Sunset, Forest, Ocean, Paper and Mono, and some after code editors: Catppuccin, Dracula, Nord, Gruvbox, Tokyo Night, Solarized, One Dark and Monokai. The map of the gauge takes the same colors. They can change by themselves: light by day, dark by night.
 - **Speed limit and lanes:** on the phone and on the gauge, from the offline roads. OpenStreetMap has the limit of most highways, but of few small streets, and the lanes of fewer roads.
+- **Battery:** the map draws only when the picture changes. When parked with the gauge off and the app out of sight, the app asks for the position every 20 seconds.
 - **Drives:** the app records each drive on the phone, with the engine data when the gauge is connected, and can replay it on the map.
 - **My car:** the place where the gauge lost its power.
 - **Music and calls:** the song and a ringing call on the gauge. Off until you allow the app to read notifications; it uses calls only and keeps nothing.
-- **Set as home** shows your home on the phone and on the gauge.
+- **Home:** "Set my home" in the menu. The phone and the gauge show it, and "Home" below the search leads there.
 
 ## Install
 
@@ -77,7 +79,7 @@ files on its SD card.
 ## With the gauge
 
 The app finds the gauge over Bluetooth. The menu shows the connection. The gauge takes the roads from its SD card. Where the
-card has no map, the app sends them. During navigation the gauge also shows the route and the next turn. The messages are described in
+card has no map, the app sends them. During navigation the gauge also shows the route, the next turn, its lanes and its exit. It takes the theme, the scale, the clock and your home from the phone. When the fuel is low, a tap on the gauge starts the way to a gas station. The messages are described in
 [`main/map.h`](https://github.com/zhengnanli/round-gauge/blob/main/main/map.h) of the gauge.
 
 Some phones stop an app soon after they are locked. The app asks once for permission to go on; without it the map on
