@@ -582,7 +582,7 @@ public class MainActivity extends Activity {
     private void showThemes() {
         openSheet("Theme");
         for (Theme t : Theme.ALL) {
-            Button b = plain(t.name.equals(theme.name) ? t.name + "  \u2713" : t.name, v -> { settings().edit().putString("theme", t.name).apply(); again(); });
+            Button b = plain(t.name.equals(theme.name) ? t.name + "  \u2713" : t.name, v -> { settings().edit().putString("theme", t.name).apply(); if (GaugeService.running != null) GaugeService.running.themeChanged(); again(); });
             b.setTextSize(16);
             b.setTextColor(t.color(t.place));
             GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{t.color(t.ground), t.color(t.ground), t.color(t.water), t.color(t.roads[4]), t.color(t.roads[6])});

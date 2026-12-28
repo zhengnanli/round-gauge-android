@@ -46,6 +46,17 @@ final class Theme {
         return ALL[0];
     }
 
+    /** The colors for the map of the gauge (MAP_COLORS in its main/map.h) */
+    byte[] forGauge() {
+        String white = "#ffffff", accent = String.format("#%06x", this.accent & 0xFFFFFF);
+        String[] all = {ground, rim, light ? accent : white, light ? white : accent, roads[6], light ? rim : roads[0], route,
+                park, water, houses[0], water, rail, roads[0], roads[1], roads[2], roads[3], roads[4], roads[5], roads[5], roads[6]};
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        for (String c : all) for (int i = 1; i < 7; i += 2) out.write(Integer.parseInt(c.substring(i, i + 2), 16));
+        out.write(light ? 1 : 0);
+        return out.toByteArray();
+    }
+
     int color(String hash) { return color(hash.substring(1), 255); }
     /** Around the names */
     String halo() { return light ? "#ffffff" : rim; }

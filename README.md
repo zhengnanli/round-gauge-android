@@ -25,7 +25,7 @@ sends the position over Bluetooth, so that the gauge can draw its own map.
 - **N** keeps north up. The round button beside it returns to your position.
 - **Links of Google Maps:** in Google Maps, tap Share and choose Round Gauge, or paste the link, an address or
   coordinates into the search. To open such links with one tap, use "Open Google Maps links here" in the menu.
-- **Themes:** Vice, Night, Day, Sunset, Forest, Ocean, Paper and Mono.
+- **Themes:** Vice, Night, Day, Sunset, Forest, Ocean, Paper and Mono. The map of the gauge takes the same colors.
 - **Set as home** shows your home on the phone and on the gauge.
 
 ## Install

@@ -34,7 +34,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     static volatile boolean onMap = true; // the phone has the map of this place
     static volatile String goal = "", problem = ""; // the name of the destination; why there is no route
 
-    private static final int POSITION = 1, TILE = 2, ROAD = 5, TURN = 3, ARROW = 4, CLOCK = 7, HOME = 8, LINE = 9; // main/map.h of the gauge
+    private static final int POSITION = 1, TILE = 2, ROAD = 5, TURN = 3, ARROW = 4, CLOCK = 7, HOME = 8, LINE = 9, COLORS = 10; // main/map.h of the gauge
     private static final double UNITS = 4096, WORLD = 1 << 26;
     private static final double REACH_M = 900;  // farther than the gauge shows
     private static final int GAUGE_TILES = 6;   // TILES in main/map.c of the gauge
@@ -421,6 +421,10 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         return new double[]{Double.parseDouble(s.getString("homeLat", "NaN")), Double.parseDouble(s.getString("homeLon", "NaN"))};
     }
 
+    void themeChanged() { handler.post(this::sendColors); }
+
+    private void sendColors() { link.send(COLORS, Theme.named(settings(this).getString("theme", "Vice")).forGauge()); }
+
     void homeChanged() { handler.post(this::sendHome); }
 
     private void sendHome() {
@@ -557,6 +561,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         handler.post(setClock);
         if (havePosition) { sendPosition(); wantTiles(); }
         sendHome();
+        sendColors();
         sendLine();
         sendTurn();
     }
