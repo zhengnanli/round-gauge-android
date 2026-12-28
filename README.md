@@ -21,21 +21,36 @@ sends the position over Bluetooth, so that the gauge can draw its own map.
 
 - **Search** for places, streets and addresses, or tap a sign or hold a point on the map. Links to places from other apps open here too.
 - **Turn by turn:** the next two turns, the arrival time, and a voice. It finds a new route when you leave the old one.
-- **Avoid tolls:** on the card of a place and during the drive. Where no way is free of tolls, it takes one with few.
-- **N** keeps north up. The round button beside it returns to your position.
+- **Choice of routes:** up to three at the start, with the time on the map, the distance and the main road. A tap on the map or on a button takes another one. "Start" begins the guidance, here and on the gauge, and "End" stops it.
+- **New route:** after a wrong turn, mostly within 4 to 6 seconds, also without the internet.
+- **No highways:** a switch beside the one for tolls. When it is off, the fastest way is first.
+- **No tolls:** on the card of a place and during the drive. Where no way is free of tolls, it takes one with few.
+- **While you drive** the driven part of the route turns gray. More than 3 km before a turn it only says which road to stay on. The button with three dots shows the other routes and the switches.
+- **Zoom:** with two fingers, or with + and -, also during the navigation. The gauge shows the same width of ground as the phone.
+- **N** keeps north up. "Center" and the round button return to your position.
+- **Arrival time:** from the speed limits and the usual speeds of the roads, corrected by your own pace in the last minutes. It does not know the traffic.
+- **On its side** the phone has all panels in a column on the left, and the map has the rest. The bars of the system are hidden: swipe from the edge to see them.
 - **Links of Google Maps:** in Google Maps, tap Share and choose Round Gauge, or paste the link, an address or
   coordinates into the search. To open such links with one tap, use "Open Google Maps links here" in the menu.
-- **Themes:** Vice, Night, Day, Sunset, Forest, Ocean, Paper and Mono. The map of the gauge takes the same colors.
+- **Themes:** Vice, Night, Day, Sunset, Forest, Ocean, Paper and Mono, and some after code editors: Catppuccin, Dracula, Nord, Gruvbox, Tokyo Night, Solarized, One Dark and Monokai. The map of the gauge takes the same colors. They can change by themselves: light by day, dark by night.
+- **Speed limit and lanes:** on the phone and on the gauge, from the offline roads. OpenStreetMap has the limit of most highways, but of few small streets, and the lanes of fewer roads.
+- **Drives:** the app records each drive on the phone, with the engine data when the gauge is connected, and can replay it on the map.
+- **My car:** the place where the gauge lost its power.
+- **Music and calls:** the song and a ringing call on the gauge. Off until you allow the app to read notifications; it uses calls only and keeps nothing.
 - **Set as home** shows your home on the phone and on the gauge.
 
 ## Install
 
-You need a 64-bit ARM phone with Android 13 or newer, Java 21 and the Android SDK.
+You need a 64-bit ARM phone with Android 13 or newer. To build the app, you also need Java 21 and the Android SDK.
+
+Take the `.apk` of the [latest release](https://github.com/zhengnanli/round-gauge-android/releases/latest), or build it:
 
 ```sh
-./gradlew assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
 ```
+
+What changed: [CHANGELOG.md](CHANGELOG.md).
 
 ## Maps
 

@@ -1,0 +1,17 @@
+# Changes
+
+## 1.0.0 (December 28, 2026)
+
+The first release.
+
+- Offline map with 19 themes, 11 of them after code editors. Missing squares come from the internet.
+- Search for places, streets and addresses, with a history. Links and coordinates of Google Maps open in the app.
+- Navigation with a voice, lanes, exits and speed limits. It has up to three routes, switches for tolls and highways, and Start, Cancel and End.
+- After a wrong turn it finds a new route, also without the internet.
+- The driven part of the route turns gray. Far from the next turn it only says which road to stay on.
+- The arrival time follows your own pace.
+- Zoom with two fingers or with + and -, during the navigation too. The gauge takes the same scale.
+- Full screen, and a layout of its own for a phone on its side.
+- Drives are recorded and can be replayed. The app remembers where the car is parked.
+- For the gauge: position, map, route, next turn, colors, songs and calls, also while the phone is locked.
+- Less work for the processor: about 70% of one core during a drive with the map on the screen, before about 100%. When parked with the gauge off and the app out of sight, it asks for the position every 20 seconds.
