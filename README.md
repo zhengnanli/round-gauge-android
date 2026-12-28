@@ -70,7 +70,7 @@ the gauge may stop.
 
 ## Privacy
 
-Search and offline routes stay on the phone. The app has no account and no statistics. It uses the internet for these things:
+Search, its history and offline routes stay on the phone. The app has no account and no statistics. It uses the internet for these things:
 
 | What | Who sees it |
 |---|---|

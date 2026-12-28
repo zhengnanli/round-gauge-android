@@ -24,10 +24,13 @@ import java.io.File;
 import java.io.IOException;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.maplibre.android.MapLibre;
 import org.maplibre.android.camera.CameraPosition;
 import org.maplibre.android.camera.CameraUpdateFactory;
@@ -406,6 +409,7 @@ public class MainActivity extends Activity {
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void afterTextChanged(Editable e) { find(e.toString()); }
         });
+        search.setOnFocusChangeListener((v, on) -> { if (search.length() == 0) find(""); });
         add(top, Gravity.TOP, 12, 8, 12, 0);
         searchBar = top;
 
@@ -757,6 +761,7 @@ public class MainActivity extends Activity {
     }
 
     private void find(String text) {
+        if (text.trim().isEmpty() && search.hasFocus()) { showRecent(); return; }
         if (places == null || text.trim().length() < 2) { resultsScroll.setVisibility(View.GONE); return; }
         Motion.Fix f = GaugeService.fix;
         // Around the car, or around the part of the map that the driver looks at
@@ -767,20 +772,64 @@ public class MainActivity extends Activity {
             handler.post(() -> {
                 if (!text.equals(search.getText().toString())) return; // typed on
                 results.removeAllViews();
-                for (Places.Place p : all) {
-                    TextView t = text(results, 16, INK);
-                    android.text.SpannableStringBuilder s = new android.text.SpannableStringBuilder(p.name + "\n"
-                            + Route.distance(Route.meters(from.getLatitude(), from.getLongitude(), p.lat, p.lon), GaugeService.miles(this)) + "  \u00b7  " + p.detail);
-                    s.setSpan(new android.text.style.ForegroundColorSpan(SOFT), p.name.length(), s.length(), 0);
-                    s.setSpan(new android.text.style.RelativeSizeSpan(0.85f), p.name.length(), s.length(), 0);
-                    t.setText(s);
-                    t.setPadding(dp(18), dp(9), dp(18), dp(9));
-                    t.setOnClickListener(v -> { search.setText(""); hideKeyboard(); choose(p); });
-                }
+                for (Places.Place p : all) showResult(p, from);
                 if (all.isEmpty()) { TextView t = text(results, 16, SOFT); t.setText("Nothing found"); t.setPadding(dp(18), dp(12), dp(18), dp(12)); }
                 resultsScroll.setVisibility(View.VISIBLE);
             });
         });
+    }
+
+    private TextView showResult(Places.Place p, LatLng from) {
+        TextView t = text(results, 16, INK);
+        android.text.SpannableStringBuilder s = new android.text.SpannableStringBuilder(p.name + "\n"
+                + (from == null ? "" : Route.distance(Route.meters(from.getLatitude(), from.getLongitude(), p.lat, p.lon), GaugeService.miles(this)) + "  \u00b7  ") + p.detail);
+        s.setSpan(new android.text.style.ForegroundColorSpan(SOFT), p.name.length(), s.length(), 0);
+        s.setSpan(new android.text.style.RelativeSizeSpan(0.85f), p.name.length(), s.length(), 0);
+        t.setText(s);
+        t.setPadding(dp(18), dp(9), dp(18), dp(9));
+        t.setOnClickListener(v -> { hideKeyboard(); search.setText(""); remember(p); choose(p); });
+        return t;
+    }
+
+    // The last places that were chosen in the search or driven to, the newest first. Only on the phone.
+
+    private List<Places.Place> recent() {
+        List<Places.Place> all = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(settings().getString("recent", "[]"));
+            for (int i = 0; i < a.length(); i++) { JSONArray p = a.getJSONArray(i); all.add(new Places.Place(p.getString(0), p.getString(1), p.getDouble(2), p.getDouble(3))); }
+        } catch (JSONException e) { android.util.Log.w("RoundGauge", "recent places", e); }
+        return all;
+    }
+
+    private void remember(Places.Place p) { keep(p, true); }
+
+    /** Puts a place first, or takes it out */
+    private void keep(Places.Place p, boolean first) {
+        List<Places.Place> all = recent();
+        all.removeIf(o -> o.name.equals(p.name) && Route.meters(o.lat, o.lon, p.lat, p.lon) < 60);
+        if (first) all.add(0, p);
+        JSONArray a = new JSONArray();
+        try {
+            for (Places.Place o : all.subList(0, Math.min(20, all.size()))) a.put(new JSONArray().put(o.name).put(o.detail).put(o.lat).put(o.lon));
+        } catch (JSONException e) { throw new IllegalStateException(e); } // a coordinate that is no number
+        settings().edit().putString("recent", a.toString()).apply();
+    }
+
+    /** With an empty search: a tap chooses the place again, a long press takes it out. */
+    private void showRecent() {
+        List<Places.Place> all = recent();
+        results.removeAllViews();
+        Motion.Fix f = GaugeService.fix;
+        for (Places.Place p : all)
+            showResult(p, f == null ? null : new LatLng(f.lat, f.lon)).setOnLongClickListener(v -> { keep(p, false); showRecent(); return true; });
+        if (!all.isEmpty()) {
+            TextView t = text(results, 15, SOFT);
+            t.setText("Clear the history");
+            t.setPadding(dp(18), dp(12), dp(18), dp(14));
+            t.setOnClickListener(v -> { settings().edit().remove("recent").apply(); showRecent(); });
+        }
+        show(resultsScroll, !all.isEmpty());
     }
 
     private double linkZoom = 15.5; // geo:latitude,longitude?z=zoom
@@ -807,6 +856,7 @@ public class MainActivity extends Activity {
         GaugeService s = GaugeService.running;
         if (s == null) { start(null); handler.postDelayed(() -> { if (GaugeService.running != null) go(p); }, 500); return; }
         s.navigate(p.lat, p.lon, p.name);
+        if (!p.name.equals("Home")) remember(p);
         chosen = null;
         setFollow(true);
     }
