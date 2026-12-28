@@ -1,5 +1,10 @@
 # Changes
 
+## 1.0.2 (December 28, 2026)
+
+- The route has round corners, also through roundabouts, on the phone and on the gauge. The arrow follows the same line.
+- The line of the route is slimmer when the map is close.
+
 ## 1.0.1 (December 28, 2026)
 
 - One panel at a time: the results of a search, a place, the menu and the route no longer lie on top of each other.
