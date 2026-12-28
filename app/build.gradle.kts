@@ -7,8 +7,8 @@ android {
         applicationId = "dev.roundgauge.map"
         minSdk = 33
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.0.2"
+        versionCode = 7
+        versionName = "1.0.3"
         ndk { abiFilters += "arm64-v8a" }
     }
     buildTypes {
