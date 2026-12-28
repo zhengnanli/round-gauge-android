@@ -742,7 +742,7 @@ public class MainActivity extends Activity {
         if (!problem.equals(shownProblem)) { shownProblem = problem; problemAt = SystemClock.elapsedRealtime(); }
         if (!GaugeService.problem.isEmpty() && SystemClock.elapsedRealtime() - problemAt > 10000) GaugeService.problem = problem = "";
         if (f == null && GaugeService.running != null) problem = "Waiting for the position";
-        if (r != null) problem = "";
+        else if (r != null || problem.isEmpty()) problem = GaugeService.running == null || GaugeService.sure() ? "" : "Waiting for GPS: the position is not exact";
         show(note, !problem.isEmpty());
         note.setText(problem);
         speed.setText(f == null ? "\u2013" : Math.round(f.speed * (miles ? 2.23694 : 3.6)) + (miles ? "\nmph" : "\nkm/h"));

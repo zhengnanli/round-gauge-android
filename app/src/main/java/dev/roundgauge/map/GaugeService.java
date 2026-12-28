@@ -9,6 +9,7 @@ import android.content.pm.ServiceInfo;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.location.LocationRequest;
 import android.os.*;
 import android.util.Log;
 import java.io.File;
@@ -54,6 +55,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     private double x, y, metersPerUnit = 0.5;
     private float bearing, speed;
     private boolean havePosition;
+    private static volatile long gpsAt; // the last position of the GPS receiver; ms, elapsedRealtime
     private long square = -1; // the tile under the car
     private String road = "";
     private Route lineOf; // the route that the gauge shows a piece of; null: none
@@ -143,26 +145,47 @@ public class GaugeService extends Service implements GaugeLink.Listener {
 
     private final LocationListener gps = new LocationListener() {
         @Override public void onLocationChanged(Location l) {
+            long now = SystemClock.elapsedRealtime(), silent = now - gpsAt;
+            boolean sure = LocationManager.GPS_PROVIDER.equals(l.getProvider());
+            if (sure) gpsAt = now;
             if (demo != null) return;
+            // Cell towers and Wi-Fi can be wrong by a kilometer: they only fill a gap, and a longer one the less exact they are
+            if (!sure && havePosition && silent < (l.hasAccuracy() && l.getAccuracy() < 60 ? 10000 : 60000)) return;
+            if (!sure && route != null && l.getAccuracy() > 60) return; // it would look like the wrong way, and ask for a new route
             speed = l.hasSpeed() ? l.getSpeed() : 0;
             if (l.hasBearing() && speed > 1.2) bearing = l.getBearing(); // standing still it is noise
             accuracy = l.hasAccuracy() ? l.getAccuracy() : 0;
             moved(l.getLatitude(), l.getLongitude());
         }
-        @Override public void onProviderDisabled(String p) { mapState = "Location is off"; }
+        @Override public void onProviderDisabled(String p) { if (p.equals(LocationManager.GPS_PROVIDER)) mapState = "Location is off"; }
     };
 
+    /**
+     * Asks the GPS receiver itself. The combined ("fused") position of some phones is not enough in a car: that of Xiaomi
+     * turns GPS down to once in 5 minutes when the app leaves the screen, and does not turn it up again.
+     */
     @SuppressLint("MissingPermission")
     private void startLocation() {
-        getSystemService(LocationManager.class).requestLocationUpdates(LocationManager.FUSED_PROVIDER,
-                new android.location.LocationRequest.Builder(1000).setQuality(android.location.LocationRequest.QUALITY_HIGH_ACCURACY).build(),
-                handler::post, gps);
+        LocationManager m = getSystemService(LocationManager.class);
+        LocationRequest often = new LocationRequest.Builder(1000).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build();
+        gpsAt = SystemClock.elapsedRealtime() - 60000; // until the first signal any position is welcome
+        for (String p : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER})
+            if (m.hasProvider(p)) m.requestLocationUpdates(p, p.equals(LocationManager.GPS_PROVIDER) ? often : new LocationRequest.Builder(5000).build(), handler::post, gps);
         lastPlace();
     }
 
+    /** Whether the position comes from the GPS receiver now, or from the demo */
+    static boolean sure() { return demo != null || SystemClock.elapsedRealtime() - gpsAt < 10000; }
+
     @SuppressLint("MissingPermission")
     private void lastPlace() {
-        Location l = getSystemService(LocationManager.class).getLastKnownLocation(LocationManager.FUSED_PROVIDER);
+        LocationManager m = getSystemService(LocationManager.class);
+        Location l = null;
+        for (String p : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.FUSED_PROVIDER}) {
+            Location o = m.hasProvider(p) ? m.getLastKnownLocation(p) : null;
+            // The newest one, but a rough one only when it is much newer
+            if (o != null && (l == null || o.getElapsedRealtimeMillis() > l.getElapsedRealtimeMillis() + (o.getAccuracy() > l.getAccuracy() + 50 ? 300000 : 0))) l = o;
+        }
         if (demo == null) fix = l == null ? null : new Motion.Fix(l.getLatitude(), l.getLongitude(), 0, 0, null, SystemClock.elapsedRealtime());
     }
 
