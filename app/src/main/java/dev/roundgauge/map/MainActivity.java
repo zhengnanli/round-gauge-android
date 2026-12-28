@@ -715,7 +715,7 @@ public class MainActivity extends Activity {
         speed.setTypeface(Typeface.DEFAULT_BOLD);
         speed.setBackground(sign(0xFFFFFFFF));
         fastShown = endShown = 0;
-        corners.addView(speed, new LinearLayout.LayoutParams(dp(68), dp(68)));
+        signs = row();
         limitSign = new TextView(this);
         limitSign.setTextColor(0xFF000000);
         limitSign.setGravity(Gravity.CENTER);
@@ -723,9 +723,6 @@ public class MainActivity extends Activity {
         limitSign.setTypeface(Typeface.DEFAULT_BOLD);
         limitSign.setContentDescription("Speed limit");
         limitSign.setBackground(sign(0xFFFFFFFF));
-        LinearLayout.LayoutParams signAt = new LinearLayout.LayoutParams(dp(68), dp(68)); // as high as the speed
-        signAt.leftMargin = dp(8);
-        corners.addView(limitSign, signAt);
         FrameLayout middle = new FrameLayout(this);
         center = plain("Center", v -> center());
         center.setTextSize(17);
@@ -897,14 +894,14 @@ public class MainActivity extends Activity {
     private HorizontalScrollView quickRow;
     private boolean moreShown;
     private HorizontalScrollView choices, tripSlide;
-    private LinearLayout buttons, cornerRow, bottomPanels;
+    private LinearLayout buttons, signs, cornerRow, bottomPanels;
 
     private boolean wide() { return getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE; }
 
     /** Of the screen, on the left, dp: the panels when the phone lies on its side. The map has the rest. */
     private int panelWidth() { return wide() ? Math.min(360, Math.round(getResources().getConfiguration().screenWidthDp * 0.42f)) : 0; }
 
-    /** Upright the panels are above and below. On its side all of them are in a column on the left, and the round buttons at the right edge. */
+    /** Upright the panels are above and below. On its side all of them are in a column on the left, and at the right edge are the speed and the limit above, and the round buttons below. */
     private void arrange() {
         final int width = wide() ? dp(panelWidth()) : -1;
         for (View v : new View[]{searchBar, turnBar, bottomPanels, menuBox, sheetBox}) {
@@ -916,6 +913,15 @@ public class MainActivity extends Activity {
         if (buttons.getParent() != null) ((ViewGroup) buttons.getParent()).removeView(buttons);
         if (wide()) add(buttons, Gravity.BOTTOM | Gravity.RIGHT, 12, 12, 12, 16);
         else cornerRow.addView(buttons, new LinearLayout.LayoutParams(-2, -2));
+        if (signs.getParent() != null) ((ViewGroup) signs.getParent()).removeView(signs);
+        signs.removeAllViews();
+        for (View v : wide() ? new View[]{limitSign, speed} : new View[]{speed, limitSign}) { // the speed is at the edge and stays there when the limit comes or goes
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(68), dp(68));
+            if (wide()) p.leftMargin = dp(8); else p.rightMargin = dp(8);
+            signs.addView(v, p);
+        }
+        if (wide()) add(signs, Gravity.TOP | Gravity.RIGHT, 12, 12, 12, 0);
+        else cornerRow.addView(signs, 0, new LinearLayout.LayoutParams(-2, -2));
         ((int[]) bottomPanels.getTag())[3] = wide() ? 12 : 26;
         turnBar.setPadding(dp(16), dp(wide() ? 8 : 14), dp(16), dp(wide() ? 8 : 14));
         distance.setTextSize(wide() ? 26 : 32);

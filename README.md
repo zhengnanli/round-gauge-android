@@ -30,7 +30,7 @@ sends the position over Bluetooth, so that the gauge can draw its own map.
 - **Zoom:** with two fingers, or with + and -, also during the navigation. The gauge shows the same width of ground as the phone.
 - **N** keeps north up. It only turns the map: the car stays where it is on the screen. "Center" and the round button return to your position.
 - **Arrival time:** from the speed limits and the usual speeds of the roads, corrected by your own pace in the last minutes. It does not know the traffic.
-- **On its side** the phone has all panels in a column on the left, and the map has the rest. The bars of the system are hidden: swipe from the edge to see them.
+- **On its side** the phone has all panels in a column on the left, the speed and the limit at the top right, and the map has the rest. The bars of the system are hidden: swipe from the edge to see them.
 - **Links of Google Maps:** in Google Maps, tap Share and choose Round Gauge, or paste the link, an address or
   coordinates into the search. To open such links with one tap, use "Open Google Maps links here" in the menu.
 - **Themes:** Vice, Night, Day, Sunset, Forest, Ocean, Paper and Mono, and some after code editors: Catppuccin, Dracula, Nord, Gruvbox, Tokyo Night, Solarized, One Dark and Monokai. The gauge has the same themes: a change here or a tap on its map changes both. They can change by themselves: light by day, dark by night.
