@@ -1,5 +1,14 @@
 # Changes
 
+## Not released
+
+- When parked with the gauge off and the app out of sight, the app asks for no position until the phone moves. A phone without a sensor for motion still asks every 20 seconds.
+- The app also rests in a garage without a signal, and while Bluetooth is off. Before, it stayed awake there.
+- The quick Bluetooth connection is only for large messages, for example squares of the map. The search for the gauge is slower while the car is parked.
+- Positions from cell towers and Wi-Fi are only asked for while the GPS receiver is silent.
+- Without a drive, a route or the gauge, the screen goes off after the time that is set in the phone.
+- While the map stands still, the app looks for changes 10 times a second instead of 60. In the battery saver of the phone, the map draws 30 pictures a second.
+
 ## 1.0.3 (December 28, 2026)
 
 - The units go to the gauge, for its speedometer and all other faces, and a change on the gauge comes back to the phone. This needs a gauge with a version after 1.0.0.

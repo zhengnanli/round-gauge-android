@@ -35,7 +35,7 @@ sends the position over Bluetooth, so that the gauge can draw its own map.
   coordinates into the search. To open such links with one tap, use "Open Google Maps links here" in the menu.
 - **Themes:** Vice, Night, Day, Sunset, Forest, Ocean, Paper and Mono, and some after code editors: Catppuccin, Dracula, Nord, Gruvbox, Tokyo Night, Solarized, One Dark and Monokai. The gauge has the same themes: a change here or a tap on its map changes both. They can change by themselves: light by day, dark by night.
 - **Speed limit and lanes:** on the phone and on the gauge, from the offline roads. OpenStreetMap has the limit of most highways, but of few small streets, and the lanes of fewer roads.
-- **Battery:** the map draws only when the picture changes. When parked with the gauge off and the app out of sight, the app asks for the position every 20 seconds.
+- **Battery:** the map draws only when the picture changes. When parked with the gauge off and the app out of sight, the app stops asking for the position after 5.5 minutes, and starts again when the phone moves. The screen stays on during a drive, a route or a connection to the gauge, and for 3 minutes after them. In the battery saver of the phone, the map draws 30 pictures a second instead of 60.
 - **Drives:** the app records each drive on the phone, with the engine data when the gauge is connected, and can replay it on the map.
 - **My car:** the place where the gauge lost its power.
 - **Music and calls:** the song and a ringing call on the gauge. Off until you allow the app to read notifications; it uses calls only and keeps nothing.

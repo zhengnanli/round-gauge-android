@@ -510,9 +510,11 @@ public class MainActivity extends Activity {
     private final Choreographer.FrameCallback frame = new Choreographer.FrameCallback() {
         @Override public void doFrame(long nanos) {
             if (!showing) return;
-            Choreographer.getInstance().postFrameCallback(this);
-            if (nanos - lastFrame < 14_000_000) return; // 60 a second also on a screen with 120: that halves the work
             long now = SystemClock.elapsedRealtime();
+            // While the picture stands, for example at a red light, ten looks a second are enough
+            Choreographer.getInstance().postFrameCallbackDelayed(this, now - drawnAt > 1000 ? 100 : 0);
+            // 60 a second also on a screen with 120: that halves the work. 30 while the phone saves its battery
+            if (nanos - lastFrame < (saving ? 30_000_000 : 14_000_000)) return;
             double dt = Math.min(0.25, (nanos - lastFrame) / 1e9);
             lastFrame = nanos;
             Motion.Fix f = GaugeService.fix;
@@ -521,6 +523,7 @@ public class MainActivity extends Activity {
                 if (follow) zoom += (GaugeService.usualZoom(f.speed) + closer - zoom) * (1 - Math.exp(-dt / (now - zoomedAt < 1500 ? 0.15 : 1.5)));
                 if (turned || moved() > 0.4) {
                     turned = false;
+                    drawnAt = now;
                     shownLat = car.lat; shownLon = car.lon; shownBearing = car.bearing; shownZoom = zoom;
                     if (drawn != null && now - routeAt > 200) { routeAt = now; showRoute(); }
                     double[] room = room();
@@ -541,7 +544,7 @@ public class MainActivity extends Activity {
                             .bearing(northUp ? 0 : car.bearing).tilt(0).zoom(zoom).padding(room).build())); // the car is low on the screen
                 }
             }
-            if (now - lastUpdate > 250) { lastUpdate = now; refresh(); }
+            if (now - lastUpdate > 250) { lastUpdate = now; saveBattery(); refresh(); }
         }
     };
 
@@ -595,6 +598,18 @@ public class MainActivity extends Activity {
         return Route.meters(car.lat, car.lon, shownLat, shownLon) / pixel + Math.toRadians(turn) * far * (follow && northUp ? 0.05 : 1) + Math.abs(zoom - shownZoom) * 0.7 * far;
     }
     private boolean turned; // draw again although the car stands
+    private long drawnAt;   // the last picture; ms, elapsedRealtime
+    private boolean saving, staysOn; // the phone saves its battery; the screen does not go off by itself
+
+    /** The screen stays on for a drive, a route and the gauge, and 3 minutes longer. After that the time of the phone counts. */
+    private void saveBattery() {
+        saving = getSystemService(PowerManager.class).isPowerSaveMode();
+        boolean stay = SystemClock.elapsedRealtime() - GaugeService.usedAt < 180000;
+        if (stay == staysOn) return;
+        staysOn = stay;
+        if (stay) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
 
     /** Colored: north is up. Else the way of the car is. */
     private void showNorth() {
@@ -1479,10 +1494,11 @@ public class MainActivity extends Activity {
         showing = true;
         GaugeService.visible = true;
         if (GaugeService.running != null) GaugeService.running.wake();
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        GaugeService.usedAt = SystemClock.elapsedRealtime();
+        Choreographer.getInstance().removeFrameCallback(frame);
         Choreographer.getInstance().postFrameCallback(frame);
     }
-    @Override protected void onPause() { super.onPause(); showing = false; GaugeService.visible = false; view.onPause(); }
+    @Override protected void onPause() { super.onPause(); showing = false; GaugeService.visible = false; Choreographer.getInstance().removeFrameCallback(frame); view.onPause(); }
     @Override protected void onStop() { super.onStop(); view.onStop(); }
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); view.onSaveInstanceState(b); }
     @Override public void onLowMemory() { super.onLowMemory(); view.onLowMemory(); }

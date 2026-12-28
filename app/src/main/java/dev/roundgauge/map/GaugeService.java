@@ -6,6 +6,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
+import android.hardware.Sensor;
+import android.hardware.SensorManager;
+import android.hardware.TriggerEvent;
+import android.hardware.TriggerEventListener;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -100,7 +104,10 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         finder = Executors.newSingleThreadExecutor();
         // A foreground service alone may sleep when the phone is locked
         awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "roundgauge:link");
+        awake.setReferenceCounted(false);
         awake.acquire();
+        sensors = getSystemService(SensorManager.class);
+        motion = sensors.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION);
         files = new MapFiles(this);
         voice = new Voice(this);
         voice.mute = settings(this).getBoolean("mute", false);
@@ -149,11 +156,13 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         preview = false;
         options = List.of();
         fix = null;
+        if (motion != null) sensors.cancelTriggerSensor(moves, motion);
         if (awake.isHeld()) awake.release();
         voice.close();
         finder.execute(this::closeRouters);
         finder.shutdown();
         getSystemService(LocationManager.class).removeUpdates(gps);
+        getSystemService(LocationManager.class).removeUpdates(rough);
         handler.removeCallbacksAndMessages(null);
         handler.post(() -> { link.close(); endDrive(); thread.quitSafely(); });
         limit = 0;
@@ -196,17 +205,34 @@ public class GaugeService extends Service implements GaugeLink.Listener {
      */
     @SuppressLint("MissingPermission")
     private void startLocation() {
-        askLocation(1000);
+        askLocation();
+        handler.post(watch);
         lastPlace();
     }
 
     @SuppressLint("MissingPermission")
-    private void askLocation(int ms) {
+    private void askLocation() {
         LocationManager m = getSystemService(LocationManager.class);
-        LocationRequest often = new LocationRequest.Builder(ms).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build();
         gpsAt = SystemClock.elapsedRealtime() - 60000; // until the first signal any position is welcome
-        for (String p : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER})
-            if (m.hasProvider(p)) m.requestLocationUpdates(p, p.equals(LocationManager.GPS_PROVIDER) ? often : new LocationRequest.Builder(Math.max(ms, 5000)).build(), handler::post, gps);
+        if (every == 0) m.removeUpdates(gps);
+        else if (m.hasProvider(LocationManager.GPS_PROVIDER)) m.requestLocationUpdates(LocationManager.GPS_PROVIDER,
+                new LocationRequest.Builder(every).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build(), handler::post, gps);
+        if (roughAsked) { m.removeUpdates(rough); roughAsked = false; } // it had another interval
+        askRough();
+    }
+
+    private final LocationListener rough = l -> gps.onLocationChanged(l);
+    private boolean roughAsked;
+
+    /** Cell towers and Wi-Fi only while the GPS receiver is silent: each of these positions may cost a scan */
+    @SuppressLint("MissingPermission")
+    private void askRough() {
+        boolean want = every == SLOW || every == FAST && SystemClock.elapsedRealtime() - gpsAt >= 10000;
+        LocationManager m = getSystemService(LocationManager.class);
+        if (want == roughAsked || !m.hasProvider(LocationManager.NETWORK_PROVIDER)) return;
+        roughAsked = want;
+        if (want) m.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, new LocationRequest.Builder(every == SLOW ? SLOW : 5000).build(), handler::post, rough);
+        else m.removeUpdates(rough);
     }
 
     /** Whether the position comes from the GPS receiver now, or from the demo */
@@ -320,24 +346,55 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     private double paceLeft, needed = 60, planned = 60;
     private long paceAt, wentAt;
 
-    // Parked, with the gauge off and the screen on something else: a position each 20 s is enough, and the phone may sleep
+    // Parked, with the gauge off and the screen on something else: no position until the phone moves, and it may sleep.
+    // Then a look each 10 s for a minute, whether this is a drive. A phone without the sensor for that: a position each 20 s
     static volatile boolean visible;
-    private boolean resting;
-    private long busyAt = SystemClock.elapsedRealtime();
+    static volatile long usedAt; // the last time with a drive, a route or the gauge: the screen stays on for these
+    private static final int FAST = 1000, LOOK = 10000, SLOW = 20000; // ms between two positions
+    private static final long REST_AFTER = 180000, DRIVE_ENDS = 330000; // after Drives.REST_MS: a shorter stop does not cut a drive in two
+    private int every = FAST; // 0: none
+    private long busyAt = SystemClock.elapsedRealtime(), lookUntil;
+    private SensorManager sensors;
+    private Sensor motion; // null: the phone has none
+    private final TriggerEventListener moves = new TriggerEventListener() {
+        @Override public void onTrigger(TriggerEvent e) { // on the main thread, and only once for each request
+            awake.acquire(5000); // until the handler has it
+            handler.post(() -> { lookUntil = SystemClock.elapsedRealtime() + 60000; rest(); });
+        }
+    };
 
     private void rest() {
         long now = SystemClock.elapsedRealtime();
-        if (visible || link.ready() || route != null || demo != null || speed > 2) busyAt = now;
-        boolean rest = now - busyAt > 180000;
-        if (rest == resting) return;
-        resting = rest;
-        Log.i(TAG, rest ? "rests" : "awake again");
-        if (rest) awake.release(); else awake.acquire();
-        askLocation(rest ? 20000 : 1000);
+        // Without a signal the last speed says nothing
+        if (link.ready() || route != null || demo != null || speed > 2 && now - gpsAt < 15000) busyAt = usedAt = now;
+        if (visible) busyAt = now;
+        int want = now - busyAt <= REST_AFTER ? FAST : now < lookUntil || now - busyAt <= DRIVE_ENDS ? LOOK : motion == null ? SLOW : 0;
+        if (want == every) return;
+        Log.i(TAG, want == 0 ? "rests until the phone moves" : "a position each " + want / 1000 + " s");
+        every = want;
+        handler.removeCallbacks(watch);
+        if (want == FAST || want == LOOK) { awake.acquire(); handler.postDelayed(watch, 5000); }
+        askLocation();
+        link.rest(want != FAST);
+        if (motion != null) sensors.cancelTriggerSensor(moves, motion);
+        if (want == 0) {
+            endDrive(); // no position comes that would end it
+            if (!sensors.requestTriggerSensor(moves, motion)) { motion = null; rest(); return; }
+        }
+        if (want == 0 || want == SLOW) awake.release();
     }
 
+    /** Also without any signal, for example in a garage */
+    private final Runnable watch = new Runnable() {
+        @Override public void run() {
+            handler.postDelayed(this, 5000);
+            rest();
+            askRough();
+        }
+    };
+
     /** The screen shows the app, or the gauge is there */
-    void wake() { handler.post(() -> { busyAt = SystemClock.elapsedRealtime(); rest(); }); }
+    void wake() { handler.post(() -> { busyAt = usedAt = SystemClock.elapsedRealtime(); rest(); }); }
 
     private void keepPace(Route r) {
         long now = SystemClock.elapsedRealtime();
@@ -972,8 +1029,9 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     private void sendRoad() { link.send(ROAD, road.getBytes(StandardCharsets.US_ASCII)); }
 
     @Override public void linkChanged(String state, boolean ready) {
+        boolean news = !state.equals(linkState);
         linkState = state;
-        if (route == null) getSystemService(NotificationManager.class).notify(1, note(state));
+        if (route == null && news) getSystemService(NotificationManager.class).notify(1, note(state));
         handler.removeCallbacks(setClock);
         if (wasReady && !ready) park();
         wasReady = ready;
@@ -982,6 +1040,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         if (!ready) endShow(false);
         forgetDrive();
         if (!ready) return;
+        wake();
         handler.post(setClock);
         if (havePosition) wantTiles();
         sendUnits();
@@ -1038,7 +1097,6 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         queued.clear();
         lineAt = -1e9; // these may be lost too: once more
         turnSent = lanesSent = null;
-        wake();
         limitSent = scaleSent = -1;
         arrowSent = -1;
     }

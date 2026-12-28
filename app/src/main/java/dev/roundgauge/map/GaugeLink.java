@@ -23,7 +23,7 @@ final class GaugeLink {
     private final Listener listener;
     private BluetoothGatt gatt;
     private BluetoothGattCharacteristic stream;
-    private boolean closed, scanning, busy;
+    private boolean closed, scanning, busy, resting, fast;
     private int mtu = 23;
     // Small messages: only the newest of each type matters. Large ones wait in line.
     private final Map<Integer, byte[]> small = new LinkedHashMap<>();
@@ -52,6 +52,7 @@ final class GaugeLink {
     void sendLarge(int type, long key, byte[] data) {
         if (!ready()) return;
         Large l = new Large();
+        hurry();
         l.type = type;
         l.key = key;
         l.data = new byte[data.length + 4];
@@ -62,6 +63,28 @@ final class GaugeLink {
         else if (key == 0 && !large.isEmpty()) { Large now = large.poll(); large.addFirst(l); large.addFirst(now); }
         else large.add(l);
         next();
+    }
+
+    /** A quick connection costs both sides battery: only for the large messages, and a moment longer for the next one */
+    private void hurry() {
+        handler.removeCallbacks(calm);
+        handler.postDelayed(calm, 5000);
+        if (!fast) fast = gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
+    }
+
+    private final Runnable calm = new Runnable() {
+        @Override public void run() {
+            if (gatt == null) return;
+            if (!large.isEmpty()) handler.postDelayed(this, 5000);
+            else if (gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED)) fast = false;
+        }
+    };
+
+    /** While the car is parked, a slower search for the gauge is enough */
+    void rest(boolean yes) {
+        if (yes == resting) return;
+        resting = yes;
+        if (scanning && !closed) { stopScan(); open(); }
     }
 
     void ask(long key) {
@@ -112,11 +135,12 @@ final class GaugeLink {
         listener.linkChanged("Looking for the gauge", false);
         a.getBluetoothLeScanner().startScan(
                 List.of(new ScanFilter.Builder().setServiceUuid(new ParcelUuid(SERVICE)).build()),
-                new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build(), scan);
+                new ScanSettings.Builder().setScanMode(resting ? ScanSettings.SCAN_MODE_LOW_POWER : ScanSettings.SCAN_MODE_BALANCED).build(), scan);
     }
 
     void close() {
         closed = true;
+        handler.removeCallbacks(calm);
         stopScan();
         if (gatt != null) { gatt.disconnect(); gatt.close(); gatt = null; }
         stream = null;
@@ -133,7 +157,8 @@ final class GaugeLink {
         if (gatt != null) { gatt.disconnect(); gatt.close(); }
         gatt = null;
         stream = null;
-        busy = false;
+        busy = fast = false;
+        handler.removeCallbacks(calm);
         small.clear();
         large.clear();
         questions.clear();
@@ -160,7 +185,7 @@ final class GaugeLink {
         @Override public void onConnectionStateChange(BluetoothGatt g, int status, int state) {
             if (g != gatt) return;
             if (state == BluetoothProfile.STATE_CONNECTED) {
-                g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
+                hurry();
                 g.requestMtu(517);
             } else drop("Gauge disconnected");
         }
