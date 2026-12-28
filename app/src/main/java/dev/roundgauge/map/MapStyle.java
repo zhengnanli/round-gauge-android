@@ -62,16 +62,16 @@ final class MapStyle {
         map("houses", "building", "fill-extrusion", 14, null, "", "'fill-extrusion-color':['interpolate',['linear'],['coalesce',['get','render_height'],5],0,'" + t.houses[0] + "',40,'" + t.houses[1] + "',150,'" + t.houses[2] + "'],"
                 + "'fill-extrusion-height':['coalesce',['get','render_height'],5],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':0.75");
         String route = "['interpolate',['exponential',1.5],['zoom'],8,%s,16,%s,19,%s]", round = "'line-cap':'round','line-join':'round'";
-        own("others-rim", OTHERS, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 6, 15, 36));
-        own("others-line", OTHERS, "line", round, "'line-color':'" + t.other() + "','line-width':" + String.format(route, 4, 11, 29));
-        own("driven-rim", DRIVEN, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 6, 15, 36));
-        own("driven-line", DRIVEN, "line", round, "'line-color':'" + (t.light ? "#a3a5aa" : "#686b72") + "','line-width':" + String.format(route, 4, 11, 29));
-        own("after-glow", AFTER, "line", round, "'line-color':'" + t.route + "','line-opacity':0.4,'line-blur':10,'line-width':" + String.format(route, 9, 30, 60));
-        own("route-glow", ROUTE, "line", round, "'line-color':'" + t.route + "','line-opacity':0.4,'line-blur':10,'line-width':" + String.format(route, 9, 30, 60));
-        own("after-rim", AFTER, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 6, 15, 36));
-        own("route-rim", ROUTE, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 6, 15, 36));
-        own("after-line", AFTER, "line", round, "'line-color':'" + t.route + "','line-width':" + String.format(route, 4, 11, 29));
-        own("route-line", ROUTE, "line", round, "'line-color':'" + t.route + "','line-width':" + String.format(route, 4, 11, 29));
+        own("others-rim", OTHERS, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 6, 12, 26));
+        own("others-line", OTHERS, "line", round, "'line-color':'" + t.other() + "','line-width':" + String.format(route, 4, 9, 21));
+        own("driven-rim", DRIVEN, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 6, 12, 26));
+        own("driven-line", DRIVEN, "line", round, "'line-color':'" + (t.light ? "#a3a5aa" : "#686b72") + "','line-width':" + String.format(route, 4, 9, 21));
+        own("after-glow", AFTER, "line", round, "'line-color':'" + t.route + "','line-opacity':0.4,'line-blur':10,'line-width':" + String.format(route, 9, 24, 44));
+        own("route-glow", ROUTE, "line", round, "'line-color':'" + t.route + "','line-opacity':0.4,'line-blur':10,'line-width':" + String.format(route, 9, 24, 44));
+        own("after-rim", AFTER, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 6, 12, 26));
+        own("route-rim", ROUTE, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 6, 12, 26));
+        own("after-line", AFTER, "line", round, "'line-color':'" + t.route + "','line-width':" + String.format(route, 4, 9, 21));
+        own("route-line", ROUTE, "line", round, "'line-color':'" + t.route + "','line-width':" + String.format(route, 4, 9, 21));
         map("road-names", "transportation_name", "symbol", 12, "['!=',['get','class'],'path']",
                 "'symbol-placement':'line','text-field':" + NAME + ",'text-font':['medium'],'text-size':13,'symbol-spacing':350", halo(t.street));
         StringBuilder signs = new StringBuilder("['match',['get','class'],"), order = new StringBuilder("['match',['get','class'],");

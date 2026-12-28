@@ -39,11 +39,66 @@ public final class Route {
         this.steps = steps;
         along = new double[lat.length];
         for (int i = 1; i < lat.length; i++) along[i] = along[i - 1] + meters(lat[i - 1], lon[i - 1], lat[i], lon[i]);
+        curve = curve();
         place(0, 0);
     }
 
+    // What is drawn. In the data the roads meet in sharp corners, also where a road enters a roundabout; cars drive curves
+    private static final double SOFT_M = 10, FLAT_M = 0.2; // around a corner; error of the line
+    private final double[][] curve; // latitudes, longitudes, and meters from the start on the route itself
+
+    /** The line with round corners: each place is the mean of the route around it, straight parts stay as they are */
+    private double[][] curve() {
+        java.util.TreeSet<Double> places = new java.util.TreeSet<>(java.util.List.of(0.0, length()));
+        for (int i = 1; i + 1 < lat.length; i++) for (double d = -SOFT_M; d <= SOFT_M; d += 1.25) if (along[i] + d > 0 && along[i] + d < length()) places.add(along[i] + d);
+        double[][] all = new double[3][places.size()];
+        int n = 0;
+        for (double m : places) {
+            double reach = Math.min(SOFT_M, Math.min(m, length() - m)), sumLat = 0, sumLon = 0, sum = 0; // the ends stay
+            for (int k = -7; k <= 7; k++) {
+                double[] p = at(m + reach * k / 8);
+                int weight = 8 - Math.abs(k);
+                sumLat += weight * p[0]; sumLon += weight * p[1]; sum += weight;
+            }
+            all[0][n] = sumLat / sum; all[1][n] = sumLon / sum; all[2][n++] = m;
+        }
+        // Without the places that lie on the line between their neighbors
+        int kept = 0;
+        for (int i = 0; i < n; ) {
+            for (double[] a : all) a[kept] = a[i];
+            kept++;
+            int next = i + 1;
+            while (next + 1 < n && next - i < 40 && flat(all, i, next + 1)) next++;
+            i = next;
+        }
+        for (int k = 0; k < 3; k++) all[k] = java.util.Arrays.copyOf(all[k], kept);
+        return all;
+    }
+
+    private static boolean flat(double[][] c, int from, int to) {
+        double ky = 111195, kx = ky * Math.cos(Math.toRadians(c[0][from])), y = (c[0][to] - c[0][from]) * ky, x = (c[1][to] - c[1][from]) * kx, l = Math.hypot(x, y);
+        for (int i = from + 1; i < to; i++) {
+            double t = (c[2][i] - c[2][from]) / (c[2][to] - c[2][from]);
+            double dy = (c[0][i] - c[0][from]) * ky, dx = (c[1][i] - c[1][from]) * kx;
+            if ((l < 0.01 ? Math.hypot(dx, dy) : Math.abs(dx * y - dy * x) / l) > FLAT_M || Math.hypot(dx - t * x, dy - t * y) > 1) return false;
+        }
+        return true;
+    }
+
+    double[][] drawn() { return curve; }
+
+    /** Like at(), on the line that is drawn */
+    public double[] drawnAt(double meters) {
+        double[] m = curve[2];
+        meters = Math.max(0, Math.min(length(), meters));
+        int i = java.util.Arrays.binarySearch(m, meters);
+        i = Math.max(0, Math.min(m.length - 2, i < 0 ? -i - 2 : i));
+        double t = m[i + 1] == m[i] ? 0 : (meters - m[i]) / (m[i + 1] - m[i]), a = curve[0][i], b = curve[1][i], dLat = curve[0][i + 1] - a, dLon = curve[1][i + 1] - b;
+        double way = Math.toDegrees(Math.atan2(dLon * Math.cos(Math.toRadians(a)), dLat));
+        return new double[]{a + t * dLat, b + t * dLon, dLat == 0 && dLon == 0 ? at(meters)[2] : (way + 360) % 360};
+    }
+
     public double length() { return along[along.length - 1]; }
-    double[] along() { return along; }
     public double metersAt(int point) { return along[point]; }
 
     static double meters(double lat1, double lon1, double lat2, double lon2) {
@@ -159,7 +214,7 @@ public final class Route {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         from = Math.max(0, from);
         to = Math.min(length(), to);
-        double[] first = at(from), last = at(to);
+        double[] first = drawnAt(from), last = drawnAt(to), lat = curve[0], lon = curve[1], along = curve[2];
         int x = unitX(first[1]), y = unitY(first[0]);
         for (int v : new int[]{x, y}) for (int i = 0; i < 4; i++) out.write(v >> 8 * i);
         for (int i = 0; i <= lat.length; i++) {

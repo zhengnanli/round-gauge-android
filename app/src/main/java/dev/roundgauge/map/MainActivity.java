@@ -457,7 +457,8 @@ public class MainActivity extends Activity {
                     .append("\"},\"geometry\":").append(point(at[0], at[1])).append('}');
             if (r == now) continue;
             lines.append(lines.length() == 0 ? "" : ",").append("{\"type\":\"Feature\",\"properties\":{\"route\":").append(number).append("},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[");
-            for (int i = 0; i < r.lat.length; i++) lines.append(i == 0 ? "[" : ",[").append(r.lon[i]).append(',').append(r.lat[i]).append(']');
+            double[][] c = r.drawn();
+            for (int i = 0; i < c[0].length; i++) lines.append(i == 0 ? "[" : ",[").append(c[1][i]).append(',').append(c[0][i]).append(']');
             lines.append("]}}");
         }
         putAll(MapStyle.OTHERS, lines);
@@ -486,10 +487,10 @@ public class MainActivity extends Activity {
         drawnDone = done;
         if (done > cut - 300 && cut < r.length() || done < cut - 3 * NEAR_M) {
             cut = Math.min(r.length(), done + NEAR_M);
-            put(MapStyle.DRIVEN, line(r, r.at(0), 0, cut), ""); // up to the car it shows, the rest is under the route
-            put(MapStyle.AFTER, cut < r.length() ? line(r, r.at(cut), cut, r.length()) : null, "");
+            put(MapStyle.DRIVEN, line(r, r.drawnAt(0), 0, cut), ""); // up to the car it shows, the rest is under the route
+            put(MapStyle.AFTER, cut < r.length() ? line(r, r.drawnAt(cut), cut, r.length()) : null, "");
         }
-        double[] from = r.at(done);
+        double[] from = r.drawnAt(done);
         if (on && !GaugeService.preview && Route.meters(car.lat, car.lon, from[0], from[1]) < 60) { from[0] = car.lat; from[1] = car.lon; }
         put(MapStyle.ROUTE, line(r, from, done, cut), "");
     }
@@ -497,10 +498,11 @@ public class MainActivity extends Activity {
     /** A piece of the route, null if it is too short */
     private static String line(Route r, double[] from, double start, double end) {
         StringBuilder s = new StringBuilder("{\"type\":\"LineString\",\"coordinates\":[[").append(from[1]).append(',').append(from[0]).append(']');
-        int first = java.util.Arrays.binarySearch(r.along(), start), n = 0;
-        for (int i = first < 0 ? -first - 1 : first + 1; i < r.lat.length && r.metersAt(i) < end; i++, n++) s.append(",[").append(r.lon[i]).append(',').append(r.lat[i]).append(']');
+        double[] lat = r.drawn()[0], lon = r.drawn()[1], along = r.drawn()[2];
+        int first = java.util.Arrays.binarySearch(along, start), n = 0;
+        for (int i = first < 0 ? -first - 1 : first + 1; i < lat.length && along[i] < end; i++, n++) s.append(",[").append(lon[i]).append(',').append(lat[i]).append(']');
         if (end - start < 0.5 && n == 0) return null;
-        double[] to = r.at(end);
+        double[] to = r.drawnAt(end);
         return s.append(",[").append(to[1]).append(',').append(to[0]).append("]]}").toString();
     }
 

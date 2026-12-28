@@ -21,7 +21,7 @@ final class Motion {
         /** Where the car is now, if it drives on. */
         double[] now(long time) {
             double way = speed * Math.min(2, Math.max(0, (time - at) / 1000.0));
-            if (route != null) return route.at(done + way);
+            if (route != null) return route.drawnAt(done + way);
             double b = Math.toRadians(bearing);
             return new double[]{lat + way * Math.cos(b) / 111195, lon + way * Math.sin(b) / 111195 / Math.cos(Math.toRadians(lat)), bearing};
         }

@@ -47,10 +47,12 @@ public class RouteTest {
         for (int d = 0; d <= 2000; d += 20) check(f.moved(d < 1000 ? 33 + d * k : lat[1], d < 1000 ? -87 : -87 + (d - 1000) * e, 5) && !f.arrived, "drive " + d);
         for (int d = 20; d <= 490; d += 20) check(f.moved(lat[1], lon[2] - d * e, 5), "back " + d);
         check(f.arrived && f.left < 25, "arrival");
-        check(piece(r.piece(500, 1300, 500), 33 + 500 * k, -87, 33 + 1000 * k, -87 + 300 * e) == 3, "a piece of the line");
-        check(piece(r.piece(-500, 9000, 500), 33, -87, 33 + 1000 * k, -87 + 500 * e) == 4, "all of the line");
+        int points = piece(r.piece(500, 1300, 500), 33 + 500 * k, -87, 33 + 1000 * k, -87 + 300 * e); // the corner is round
+        check(points > 4 && points < 14, "a piece of the line: " + points + " points");
+        check(piece(r.piece(100, 900, 500), 33 + 100 * k, -87, 33 + 900 * k, -87) == 2, "a straight piece");
+        check(piece(r.piece(-500, 9000, 500), 33, -87, 33 + 1000 * k, -87 + 500 * e) > 4, "all of the line");
         double[] many = new double[3000], same = new double[3000];
-        for (int i = 0; i < 3000; i++) { many[i] = 33 + 5 * i * k; same[i] = -87; }
+        for (int i = 0; i < 3000; i++) { many[i] = 33 + 30 * i * k; same[i] = -87 + (i % 2) * 20 * e; } // a zigzag: each corner counts
         int bytes = new Route(many, same, List.of()).piece(0, 9000, 500).length;
         check(bytes > 490 && bytes <= 500, "a long piece has " + bytes + " bytes");
         // A wrong turn: straight on at the corner, 10 m a second. The way of the car tells it sooner than the distance
@@ -82,6 +84,27 @@ public class RouteTest {
         String[][] texts = {{"30", "100 ft"}, {"290", "950 ft"}, {"805", "0.5 mi"}, {"32187", "20 mi"}};
         for (String[] t : texts) check(Route.distance(Double.parseDouble(t[0]), true).equals(t[1]), t[0] + " m is " + Route.distance(Double.parseDouble(t[0]), true));
         check(Route.distance(44, false).equals("40 m") && Route.distance(420, false).equals("400 m") && Route.distance(1540, false).equals("1.5 km"), "kilometers");
+        // The drawn line: a roundabout of 12 m that a road enters and leaves at a right angle
+        double[][] ring = new double[13][];
+        ring[0] = new double[]{-200, 0};
+        for (int i = 0; i <= 10; i++) ring[i + 1] = new double[]{-12 * Math.cos(Math.PI * i / 10), 12 * Math.sin(Math.PI * i / 10)};
+        ring[12] = new double[]{200, 0};
+        double[] a = new double[13], o = new double[13];
+        for (int i = 0; i < 13; i++) { a[i] = 33 + ring[i][0] * k; o[i] = -87 + ring[i][1] * e; }
+        Route round = new Route(a, o, r.steps);
+        double most = 0, bend = 0, sharp = 0;
+        for (double d = 0; d < round.length(); d++) {
+            double[] c = round.drawnAt(d), q = round.at(d), z = round.drawnAt(d + 2), w = round.at(d + 2);
+            most = Math.max(most, apart(c, q));
+            bend = Math.max(bend, Math.abs((z[2] - c[2] + 540) % 360 - 180));
+            sharp = Math.max(sharp, Math.abs((w[2] - q[2] + 540) % 360 - 180));
+        }
+        double[] start = round.drawnAt(0), goal = round.drawnAt(1e9);
+        check(most < 3.5 && bend < 35 && sharp > 70, "round corners: " + most + " m beside the road, " + bend + " degrees in 2 m, before " + sharp);
+        check(apart(start, new double[]{a[0], o[0]}) < 0.01 && apart(goal, new double[]{a[12], o[12]}) < 0.01, "the ends stay");
+        check(round.piece(0, 1e9, 500).length < 100, "few points: " + round.piece(0, 1e9, 500).length + " bytes");
         System.out.println("route: all checks passed");
     }
+
+    private static double apart(double[] a, double[] b) { return Math.hypot(a[0] - b[0], (a[1] - b[1]) * Math.cos(Math.toRadians(a[0]))) * 111195; }
 }
