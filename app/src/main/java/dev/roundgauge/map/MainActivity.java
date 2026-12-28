@@ -143,6 +143,8 @@ public class MainActivity extends Activity {
                 bars = Insets.of(Math.max(bars.left, back.left), bars.top, Math.max(bars.right, back.right), bars.bottom);
             }
             leftInset = bars.left;
+            keyboard = w.getInsets(WindowInsets.Type.ime()).bottom;
+            if (resultsScroll != null) resultsScroll.requestLayout();
             turned = true;
             for (int i = 1; i < page.getChildCount(); i++) {
                 FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) page.getChildAt(i).getLayoutParams();
@@ -338,6 +340,8 @@ public class MainActivity extends Activity {
 
     private void showHome() {
         double[] h = GaugeService.home(this);
+        changeHome.setText(Double.isNaN(h[0]) ? "Set my home" : "Change my home");
+        show(forgetHome, !Double.isNaN(h[0]));
         homeButton.setVisibility(Double.isNaN(h[0]) ? View.GONE : View.VISIBLE);
         if (style != null) put(MapStyle.HOME, Double.isNaN(h[0]) ? null : point(h[0], h[1]), "");
     }
@@ -525,7 +529,11 @@ public class MainActivity extends Activity {
                         if (Math.abs(carView.getRotation() - way) > 0.5) carView.setRotation(way);
                         if (!onScreen) put(MapStyle.CAR, null, "");
                     } else put(MapStyle.CAR, point(car.lat, car.lon), String.format(Locale.US, "\"bearing\":%.2f", car.bearing));
-                    if (onScreen != follow) carView.setVisibility((onScreen = follow) ? View.VISIBLE : View.GONE);
+                    if (onScreen != follow) {
+                        onScreen = follow;
+                        if (follow) carView.setVisibility(View.VISIBLE);
+                        else handler.postDelayed(() -> { if (!onScreen) carView.setVisibility(View.GONE); }, 100); // the map needs a moment to draw its own
+                    }
                     if (follow) map.moveCamera(CameraUpdateFactory.newCameraPosition(new CameraPosition.Builder().target(new LatLng(car.lat, car.lon))
                             .bearing(northUp ? 0 : car.bearing).tilt(0).zoom(zoom).padding(room).build())); // the car is low on the screen
                 }
@@ -607,16 +615,17 @@ public class MainActivity extends Activity {
         LinearLayout top = column();
         LinearLayout bar = row();
         search = new EditText(this);
-        search.setHint("Search for a place or an address");
+        search.setHint("Where to?");
+        search.setContentDescription("Search for a place or an address");
         search.setHintTextColor(SOFT);
         search.setTextColor(INK);
         search.setTextSize(17);
         search.setSingleLine();
         search.setBackground(null);
         search.setPadding(dp(18), dp(12), dp(8), dp(12));
-        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI | android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN);
         bar.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(round("\u2715", v -> { search.setText(""); hideKeyboard(); }), new LinearLayout.LayoutParams(dp(44), dp(48)));
+        bar.addView(round("\u2715", v -> { search.setText(""); hideKeyboard(); seekHome(false); }), new LinearLayout.LayoutParams(dp(44), dp(48)));
         bar.addView(round("\u2630", v -> { hideKeyboard(); boolean open = menuBox.getVisibility() == View.VISIBLE || sheetBox.getVisibility() == View.VISIBLE; sheetBox.setVisibility(View.GONE); menuBox.setVisibility(open ? View.GONE : View.VISIBLE); }), new LinearLayout.LayoutParams(dp(48), dp(48)));
         bar.setBackground(shape(PANEL, 26));
         top.addView(bar);
@@ -630,13 +639,16 @@ public class MainActivity extends Activity {
         quick.addView(carButton);
         for (String[] q : new String[][]{{"Banks", "bank"}, {"Gas", "gas station"}, {"Food", "restaurant"}, {"Stores", "supermarket"}})
             quick.addView(chip(q[0], v -> { search.setText(q[1]); hideKeyboard(); }));
-        HorizontalScrollView slide = new HorizontalScrollView(this);
+        HorizontalScrollView slide = quickRow = new HorizontalScrollView(this);
         slide.setHorizontalScrollBarEnabled(false);
         slide.addView(quick);
         top.addView(slide);
         results = column();
         resultsScroll = new ScrollView(this) {
-            @Override protected void onMeasure(int w, int h) { super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(dp(330), View.MeasureSpec.AT_MOST)); }
+            @Override protected void onMeasure(int w, int h) {
+                int free = page.getHeight() - searchBar.getTop() - getTop() - keyboard - dp(8); // above the keyboard
+                super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(Math.max(dp(90), Math.min(dp(330), free)), View.MeasureSpec.AT_MOST));
+            }
         };
         resultsScroll.addView(results);
         resultsScroll.setBackground(shape(PANEL, 22));
@@ -650,7 +662,7 @@ public class MainActivity extends Activity {
             }
             @Override public void afterTextChanged(Editable e) { find(e.toString()); }
         });
-        search.setOnFocusChangeListener((v, on) -> { if (search.length() == 0) find(""); });
+        search.setOnFocusChangeListener((v, on) -> { if (search.length() == 0) find(""); refresh(); });
         add(top, Gravity.TOP, 12, 8, 12, 0);
         searchBar = top;
 
@@ -793,7 +805,7 @@ public class MainActivity extends Activity {
             refresh();
         });
         tripButtons.addView(mute);
-        avoidButtons(tripButtons, 0);
+        avoidButtons(tripButtons);
         begin = main("Start", v -> { if (GaugeService.running != null) GaugeService.running.begin(); });
         begin.setTextSize(19);
         LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(-1, dp(54));
@@ -810,14 +822,12 @@ public class MainActivity extends Activity {
         cardName.setTypeface(Typeface.DEFAULT_BOLD);
         cardDetail = text(card, 15, SOFT);
         LinearLayout act = row();
-        act.addView(main("Directions", v -> { if (chosen != null) go(chosen); }), new LinearLayout.LayoutParams(0, dp(48), 1));
-        act.addView(chip("Set as home", v -> setHome(chosen)));
-        act.addView(chip("\u2715", v -> choose(null)));
+        act.addView(directions = main("Directions", v -> { if (chosen != null) go(chosen); }), new LinearLayout.LayoutParams(0, dp(48), 1));
+        act.addView(asHome = main("Set as home", v -> { Places.Place p = chosen; choose(null); setHome(p); }), new LinearLayout.LayoutParams(0, dp(48), 1));
+        act.addView(chip("\u2715", v -> { choose(null); seekHome(false); }));
+        asHome.setVisibility(View.GONE);
         act.setGravity(Gravity.CENTER_VERTICAL);
         card.addView(act);
-        LinearLayout avoid = row();
-        avoidButtons(avoid, 1);
-        card.addView(avoid);
         showAvoid();
         card.setVisibility(View.GONE);
         bottom.addView(card, new LinearLayout.LayoutParams(gap));
@@ -840,7 +850,15 @@ public class MainActivity extends Activity {
         menu.addView(main("Offline maps", v -> { menuShown = true; showMaps(); }), buttonSize());
         menu.addView(main("Theme: " + theme.name, v -> showThemes()), buttonSize());
         menu.addView(main("Open Google Maps links here", v -> startActivity(new Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + getPackageName())))), buttonSize());
-        menu.addView(main("Forget my home", v -> setHome(null)), buttonSize());
+        menu.addView(changeHome = main("", v -> {
+            show(menuBox, false);
+            choose(null);
+            seekHome(true);
+            search.setText("");
+            search.requestFocus();
+            getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(search, 0);
+        }), buttonSize());
+        menu.addView(forgetHome = main("Forget my home", v -> setHome(null)), buttonSize());
         menu.addView(main("Stop and close", v -> { stopService(new Intent(this, GaugeService.class)); finishAndRemoveTask(); }), buttonSize());
         text(menu, 12, SOFT).setText("\u24d8  Map data \u00a9 OpenStreetMap contributors, \u00a9 OpenMapTiles, Natural Earth. More places for the search: Overture Maps Foundation. Drawn with MapLibre. Your position goes to the gauge. Where the phone or the gauge "
                 + "has no map, the app asks OpenFreeMap for the squares it needs. Where it has no roads, it sends the start and the goal of the route to the server of FOSSGIS. A link of Google Maps is opened at Google. "
@@ -861,7 +879,17 @@ public class MainActivity extends Activity {
     }
 
     private Button center, more;
-    private int leftInset;
+    private int leftInset, keyboard;
+    private Button directions, asHome, changeHome, forgetHome;
+
+    /** The next place is to be the home: asked for in the menu */
+    private void seekHome(boolean yes) {
+        search.setHint(yes ? "Where is your home?" : "Where to?");
+        show(asHome, yes);
+        show(directions, !yes);
+    }
+
+    private HorizontalScrollView quickRow;
     private boolean moreShown;
     private HorizontalScrollView choices, tripSlide;
     private LinearLayout buttons, cornerRow, bottomPanels;
@@ -1067,11 +1095,11 @@ public class MainActivity extends Activity {
     }
 
     private final List<PmTiles> tiles = new java.util.ArrayList<>(); // on the finder's thread
-    private final Button[] tolls = new Button[2], highways = new Button[2]; // on the trip and on the place
+    private Button tolls, highways;
 
-    private void avoidButtons(LinearLayout to, int i) {
-        to.addView(tolls[i] = chip("", v -> avoid("noTolls", !GaugeService.noTolls(this))));
-        to.addView(highways[i] = chip("", v -> avoid("noHighways", !GaugeService.noHighways(this))));
+    private void avoidButtons(LinearLayout to) {
+        to.addView(tolls = chip("", v -> avoid("noTolls", !GaugeService.noTolls(this))));
+        to.addView(highways = chip("", v -> avoid("noHighways", !GaugeService.noHighways(this))));
     }
 
     private void avoid(String what, boolean yes) {
@@ -1081,10 +1109,8 @@ public class MainActivity extends Activity {
     }
 
     private void showAvoid() {
-        for (int i = 0; i < 2; i++) {
-            mark(tolls[i], "No tolls", GaugeService.noTolls(this));
-            mark(highways[i], "No highways", GaugeService.noHighways(this));
-        }
+        mark(tolls, "No tolls", GaugeService.noTolls(this));
+        mark(highways, "No highways", GaugeService.noHighways(this));
     }
 
     private void mark(Button b, String name, boolean on) {
@@ -1140,6 +1166,12 @@ public class MainActivity extends Activity {
         show(tripBar, r != null);
         show(searchBar, r == null);
         show(card, r == null && chosen != null);
+        // One thing at a time: the search, or the menu, or a place, or the way
+        boolean finding = r == null && (search.hasFocus() || resultsScroll.getVisibility() == View.VISIBLE);
+        boolean opened = menuBox.getVisibility() == View.VISIBLE || sheetBox.getVisibility() == View.VISIBLE;
+        show(bottomPanels, !finding && !(wide() && opened));
+        show(quickRow, !(wide() && (finding || opened || chosen != null)));
+        show(speed, r != null && !preview || f != null && f.speed > 1);
         if (r != null) {
             Route.Step next = r.next();
             final boolean far = r.far();
@@ -1170,7 +1202,7 @@ public class MainActivity extends Activity {
         set(note, problem);
         set(speed, f == null ? "\u2013" : Math.round(f.speed * (miles ? 2.23694 : 3.6)) + (miles ? "\nmph" : "\nkm/h"));
         int limit = f == null ? 0 : GaugeService.limit;
-        show(limitSign, limit > 0);
+        show(limitSign, limit > 0 && speed.getVisibility() == View.VISIBLE);
         set(limitSign, (miles ? Math.round(limit / 1.609344 / 5) * 5 : limit) + "\nlimit");
         int fast = limit > 0 && f.speed * 3.6 > limit + 3 ? 1 : 0; // white on red
         if (fast != fastShown) {
@@ -1285,7 +1317,9 @@ public class MainActivity extends Activity {
     private void choose(Places.Place p) {
         chosen = p;
         showGoal();
-        show(card, p != null);
+        show(resultsScroll, false);
+        if (p != null) hideKeyboard();
+        refresh();
         if (p == null) return;
         describe();
         if (map == null) return;
@@ -1310,6 +1344,7 @@ public class MainActivity extends Activity {
     }
 
     private void setHome(Places.Place p) {
+        seekHome(false);
         SharedPreferences.Editor e = settings().edit();
         if (p == null) e.remove("homeLat").remove("homeLon");
         else e.putString("homeLat", "" + p.lat).putString("homeLon", "" + p.lon);
