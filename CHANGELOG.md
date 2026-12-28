@@ -1,5 +1,11 @@
 # Changes
 
+## Not released yet
+
+- The units go to the gauge, for its speedometer and all other faces, and a change on the gauge comes back to the phone. This needs a gauge with a version after 1.0.0.
+- A tap on the map of the gauge takes the next theme, and the app follows. This also needs the newer gauge.
+- N only turns the map. Before, it also moved the car to the middle of the screen.
+
 ## 1.0.2 (December 28, 2026)
 
 - The route has round corners, also through roundabouts, on the phone and on the gauge. The arrow follows the same line.
