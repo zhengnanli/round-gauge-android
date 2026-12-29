@@ -8,9 +8,11 @@
 ![Android 13+](https://img.shields.io/badge/Android-13%2B-12a5b8)
 ![Map: OpenStreetMap](https://img.shields.io/badge/map-OpenStreetMap-1b6fa8)
 
-| Vice | Night | Day |
+| Map | Routes | Navigation |
 |:---:|:---:|:---:|
-| <img src="docs/vice.webp" alt="Map of San Francisco in the theme Vice" width="260"> | <img src="docs/night.webp" alt="Map of the Bay Area in the theme Night" width="260"> | <img src="docs/day.webp" alt="Map of San Francisco in the theme Day" width="260"> |
+| <img src="docs/map.webp" alt="Map of San Francisco in the theme Day, with a Mustang as the car" width="260"> | <img src="docs/routes.webp" alt="Three routes to the Ferry Building, each in its own color, in the theme Vice" width="260"> | <img src="docs/navigation.webp" alt="The next turn during the navigation, in the theme Vice" width="260"> |
+
+<img src="docs/landscape.webp" alt="Navigation on a phone on its side, in the theme Night" width="800">
 
 </div>
 
@@ -37,8 +39,9 @@ sends the position over Bluetooth, so that the gauge can draw its own map.
 - **Links of Google Maps:** in Google Maps, tap Share and choose Round Gauge, or paste the link, an address or
   coordinates into the search. To open such links with one tap, use "Open Google Maps links here" in the menu.
 - **Themes:** Vice, Night, Day, Sunset, Forest, Ocean, Paper and Mono, and some after code editors: Catppuccin, Dracula, Nord, Gruvbox, Tokyo Night, Solarized, One Dark and Monokai. The gauge has the same themes: a change here or a tap on its map changes both. They can change by themselves: light by day, dark by night.
+- **Your car:** an arrow or a Mustang, "On the map" in the menu. A gauge with a version after 1.1.0 shows it too.
 - **Speed limit and lanes:** on the phone and on the gauge, from the offline roads. OpenStreetMap has the limit of most highways, but of few small streets, and the lanes of fewer roads.
-- **Battery:** the map draws only when the picture changes. When parked with the gauge off and the app out of sight, the app stops asking for the position after 5.5 minutes, and starts again when the phone moves. The screen stays on during a drive, a route or a connection to the gauge, and for 3 minutes after them. In the battery saver of the phone, the map draws 30 pictures a second instead of 60.
+- **Battery:** the map draws only when the picture changes. When parked with the gauge off and the app out of sight, the app stops asking for the position after 5.5 minutes, and starts again when the phone moves. The screen stays on during a drive, a route or a connection to the gauge, and for 3 minutes after them. The map draws up to 60 pictures a second, up to 120 while a finger moves it, and 30 in the battery saver of the phone.
 - **Drives:** the app records each drive on the phone, with the engine data when the gauge is connected, and can replay it on the map. It keeps the newest 200. The page "Drives" saves one as GPX, deletes one or all, and turns the recording off.
 - **My car:** the place where the gauge lost its power.
 - **Music and calls:** the song and a ringing call on the gauge. Off until you allow the app to read notifications; it uses calls only and keeps nothing.
