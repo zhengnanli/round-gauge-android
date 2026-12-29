@@ -2,6 +2,8 @@
 
 ## Not released
 
+- The map moves at the full rate of the screen, up to 120 pictures a second, while a finger moves or zooms it. Else it stays at 60 to save the battery.
+- The arrow does not vanish for a moment when you move the map.
 - A Mustang can take the place of the arrow on the map: "On the map" in the menu. The gauge shows it too, with a version after 1.1.0.
 - The pin of the goal has a smooth outline.
 - The X in the search bar shows only when there is something to close, and "Where to?" is fainter.

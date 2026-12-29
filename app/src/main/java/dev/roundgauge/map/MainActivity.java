@@ -100,7 +100,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         WindowManager.LayoutParams rate = getWindow().getAttributes();
         rate.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-        rate.preferredRefreshRate = 60; // enough for a map, and it saves the battery
+        rate.preferredRefreshRate = 60; // see quick()
         getWindow().setAttributes(rate);
         super.onCreate(b);
         MapLibre.getInstance(this);
@@ -156,6 +156,7 @@ public class MainActivity extends Activity {
             }
             return w;
         });
+        view.addOnDidFinishRenderingFrameListener((whole, stats) -> pictures++);
         view.getMapAsync(this::mapReady);
         if (b == null) onNewIntent(getIntent());
         else {
@@ -165,6 +166,26 @@ public class MainActivity extends Activity {
             if (keptMaps) showMaps();
             keptMaps = false;
         }
+    }
+
+    private long touchedAt = -10000; // ms, elapsedRealtime
+    private boolean quick;
+
+    /** All pictures that the screen can show while a finger moves the map, and until the map has come to rest. Else 60 a second, which saves the battery. */
+    private void quick(boolean yes) {
+        if (yes == quick) return;
+        quick = yes;
+        float most = 60;
+        if (yes) for (android.view.Display.Mode m : getDisplay().getSupportedModes()) most = Math.max(most, m.getRefreshRate());
+        WindowManager.LayoutParams rate = getWindow().getAttributes();
+        rate.preferredRefreshRate = most;
+        getWindow().setAttributes(rate);
+    }
+
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) {
+        touchedAt = SystemClock.elapsedRealtime();
+        if (!saving) quick(true);
+        return super.dispatchTouchEvent(e);
     }
 
     // The map
@@ -527,9 +548,12 @@ public class MainActivity extends Activity {
             if (!showing) return;
             long now = SystemClock.elapsedRealtime();
             // While the picture stands, for example at a red light, ten looks a second are enough
-            Choreographer.getInstance().postFrameCallbackDelayed(this, now - drawnAt > 1000 ? 100 : 0);
-            // 60 a second also on a screen with 120: that halves the work. 30 while the phone saves its battery
-            if (nanos - lastFrame < (saving ? 30_000_000 : 14_000_000)) return;
+            Choreographer.getInstance().postFrameCallbackDelayed(this, now - drawnAt > 1000 && !leaving ? 100 : 0);
+            if (quick && (saving || now - touchedAt > 3000)) quick(false);
+            if (leaving) leave();
+            // 60 a second also on a screen with 120: that halves the work. 30 while the phone saves its battery.
+            // All of them after a touch while the map follows. On a free map only the car moves here
+            if (nanos - lastFrame < (saving ? 30_000_000 : quick && follow ? 0 : 14_000_000)) return;
             double dt = Math.min(0.25, (nanos - lastFrame) / 1e9);
             lastFrame = nanos;
             Motion.Fix f = GaugeService.fix;
@@ -552,8 +576,9 @@ public class MainActivity extends Activity {
                     } else put(MapStyle.CAR, point(car.lat, car.lon), String.format(Locale.US, "\"bearing\":%.2f", car.bearing));
                     if (onScreen != follow) {
                         onScreen = follow;
+                        leaving = !follow;
+                        placed = -1;
                         if (follow) carView.setVisibility(View.VISIBLE);
-                        else handler.postDelayed(() -> { if (!onScreen) carView.setVisibility(View.GONE); }, 100); // the map needs a moment to draw its own
                     }
                     if (follow) map.moveCamera(CameraUpdateFactory.newCameraPosition(new CameraPosition.Builder().target(new LatLng(car.lat, car.lon))
                             .bearing(northUp ? 0 : car.bearing).tilt(0).zoom(zoom).padding(room).build())); // the car is low on the screen
@@ -562,6 +587,25 @@ public class MainActivity extends Activity {
             if (now - lastUpdate > 250) { lastUpdate = now; saveBattery(); refresh(); }
         }
     };
+
+    private boolean leaving;
+    private long pictures, placed; // of the map; the one with its own arrow, -1: not yet
+
+    /** The map does not follow any more and needs a moment to draw its own arrow. Until then the view goes along with the map. */
+    private void leave() {
+        PointF p = map.getProjection().toScreenLocation(new LatLng(car.lat, car.lon));
+        boolean away = !new RectF(0, 0, page.getWidth(), page.getHeight()).contains(p.x, p.y);
+        if (placed < 0 && !map.queryRenderedFeatures(p, MapStyle.CAR).isEmpty()) placed = pictures;
+        if (placed >= 0) map.triggerRepaint();
+        if (away || placed >= 0 && pictures - placed >= 3) { // the map has its arrow some pictures before the screen shows it
+            leaving = false;
+            carView.setVisibility(View.GONE);
+            return;
+        }
+        carView.setTranslationX(p.x - page.getWidth() / 2f);
+        carView.setTranslationY(p.y - carView.getHeight() / 2f);
+        carView.setRotation((float) (car.bearing - map.getCameraPosition().bearing));
+    }
 
     private float closer;    // see GaugeService.closer()
     private long followedAt; // before the last gesture
