@@ -1,6 +1,6 @@
 # Changes
 
-## Not released
+## 1.1.0 (December 28, 2026)
 
 - "Internet and privacy" in the menu: never, ask me, or allowed. "Ask me" is set from the start, unless the old switch for the internet was off, which becomes "Never". The page lists what was sent.
 - With the old switch off, the app still asked OpenFreeMap for the description of the map at each start. Now it sends nothing.
