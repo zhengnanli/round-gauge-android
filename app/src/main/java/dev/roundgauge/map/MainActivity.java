@@ -647,7 +647,7 @@ public class MainActivity extends Activity {
         search = new EditText(this);
         search.setHint("Where to?");
         search.setContentDescription("Search for a place or an address");
-        search.setHintTextColor(SOFT);
+        search.setHintTextColor(SOFT & 0xFFFFFF | 0xA0000000); // fainter than typed text
         search.setTextColor(INK);
         search.setTextSize(17);
         search.setSingleLine();
@@ -655,7 +655,8 @@ public class MainActivity extends Activity {
         search.setPadding(dp(18), dp(12), dp(8), dp(12));
         search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI | android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN);
         bar.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(round("\u2715", v -> { search.setText(""); hideKeyboard(); seekHome(false); adding = false; refresh(); }), new LinearLayout.LayoutParams(dp(44), dp(48)));
+        bar.addView(closeSearch = round("\u2715", v -> { search.setText(""); hideKeyboard(); seekHome(false); adding = false; refresh(); }), new LinearLayout.LayoutParams(dp(44), dp(48)));
+        closeSearch.setVisibility(View.GONE);
         bar.addView(round("\u2630", v -> { hideKeyboard(); boolean open = menuBox.getVisibility() == View.VISIBLE || sheetBox.getVisibility() == View.VISIBLE; sheetBox.setVisibility(View.GONE); menuBox.setVisibility(open ? View.GONE : View.VISIBLE); }), new LinearLayout.LayoutParams(dp(48), dp(48)));
         bar.setBackground(shape(PANEL, 26));
         top.addView(bar);
@@ -679,6 +680,12 @@ public class MainActivity extends Activity {
                 int free = page.getHeight() - searchBar.getTop() - getTop() - keyboard - dp(8); // above the keyboard
                 super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(Math.max(dp(90), Math.min(dp(330), free)), View.MeasureSpec.AT_MOST));
             }
+            /** A finger that moves the list closes the keyboard, for more room. The list stays */
+            @Override public boolean onInterceptTouchEvent(android.view.MotionEvent e) {
+                boolean moves = super.onInterceptTouchEvent(e);
+                if (moves) getSystemService(InputMethodManager.class).hideSoftInputFromWindow(getWindowToken(), 0);
+                return moves;
+            }
         };
         resultsScroll.addView(results);
         resultsScroll.setBackground(shape(PANEL, 22));
@@ -690,7 +697,7 @@ public class MainActivity extends Activity {
                 String link = c > 8 ? linkIn(s.toString()) : null; // pasted
                 if (link != null) handler.post(() -> { hideKeyboard(); search.setText(""); openGoogle(link); });
             }
-            @Override public void afterTextChanged(Editable e) { find(e.toString()); }
+            @Override public void afterTextChanged(Editable e) { find(e.toString()); showClose(); }
         });
         search.setOnFocusChangeListener((v, on) -> { if (search.length() == 0) find(""); refresh(); });
         add(top, Gravity.TOP, 12, 8, 12, 0);
@@ -938,7 +945,10 @@ public class MainActivity extends Activity {
 
     private Button center, more;
     private int leftInset, keyboard;
-    private Button directions, asHome, changeHome, forgetHome;
+    private Button directions, asHome, changeHome, forgetHome, closeSearch;
+
+    /** Only while there is something to clear or to close */
+    private void showClose() { show(closeSearch, search.length() > 0 || search.hasFocus() || adding || asHome.getVisibility() == View.VISIBLE); }
 
     /** The next place is to be the home: asked for in the menu */
     private void seekHome(boolean yes) {
@@ -1358,6 +1368,7 @@ public class MainActivity extends Activity {
         if (GaugeService.goal.isEmpty()) adding = false;
         String hint = adding ? "Search for a stop" : asHome.getVisibility() == View.VISIBLE ? "Where is your home?" : "Where to?";
         if (!hint.contentEquals(search.getHint())) search.setHint(hint);
+        showClose();
         if (stopsShown != GaugeService.stops) { if (style != null) showGoal(); showStops(); }
         show(offerBox, offered && !adding);
         show(tripBar, r != null && !offered && !adding);
@@ -1426,12 +1437,14 @@ public class MainActivity extends Activity {
         set(gaugeDemo, GaugeService.gaugeShows() ? "Stop the demo on the gauge" : "Demo on the gauge");
     }
 
+    private void emptyResults() { results.removeAllViews(); resultsScroll.scrollTo(0, 0); }
+
     private void find(String text) {
         if (text.trim().isEmpty() && search.hasFocus()) { showRecent(); return; }
         double[] point = GoogleLink.point(text);
         String link = linkIn(text);
         if (point != null || link != null) {
-            results.removeAllViews();
+            emptyResults();
             if (point != null) showResult(new Places.Place(String.format(Locale.US, "%.6f, %.6f", point[0], point[1]), "Coordinates", point[0], point[1]), GaugeService.fix == null ? null : new LatLng(GaugeService.fix.lat, GaugeService.fix.lon));
             else {
                 TextView t = text(results, 16, INK);
@@ -1451,7 +1464,7 @@ public class MainActivity extends Activity {
             List<Places.Place> all = places == null ? List.of() : places.find(text, at.getLatitude(), at.getLongitude());
             handler.post(() -> {
                 if (!text.equals(search.getText().toString())) return; // typed on
-                results.removeAllViews();
+                emptyResults();
                 for (Places.Place p : all) showResult(p, from);
                 if (all.isEmpty()) says("Nothing found on the phone");
                 if (!Internet.rule(this).equals(Internet.NEVER)) offerSearch(text, all, at, from);
@@ -1484,7 +1497,7 @@ public class MainActivity extends Activity {
                 final String say = why;
                 handler.post(() -> {
                     if (isDestroyed() || !text.equals(search.getText().toString())) return;
-                    results.removeAllViews();
+                    emptyResults();
                     if (all.isEmpty()) says(say);
                     for (Places.Place p : all) showResult(p, from);
                     for (Places.Place p : known) showResult(p, from);
@@ -1575,7 +1588,7 @@ public class MainActivity extends Activity {
     /** With an empty search: a tap chooses the place again, a long press takes it out. */
     private void showRecent() {
         List<Places.Place> all = recent();
-        results.removeAllViews();
+        emptyResults();
         Motion.Fix f = GaugeService.fix;
         List<Places.Place> kept = places("saved");
         for (Places.Place p : kept)

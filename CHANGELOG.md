@@ -1,5 +1,10 @@
 # Changes
 
+## Not released
+
+- The X in the search bar shows only when there is something to close, and "Where to?" is fainter.
+- A list of places opens at its top, and the keyboard closes when a finger moves the list.
+
 ## 1.1.1 (December 28, 2026)
 
 - Each of the other routes has its own color, the same on the map, on its time and on its button. The colors differ from the roads of each theme, also for color-blind drivers.
