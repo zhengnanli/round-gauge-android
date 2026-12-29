@@ -280,7 +280,11 @@ public class MainActivity extends Activity {
         return new BitmapDrawable(getResources(), b);
     }
 
-    private Bitmap carMark() { // the arrow of the gauge
+    /** The arrow of the gauge, or the car that the driver chose */
+    private Bitmap carMark() {
+        if (mustang()) try (java.io.InputStream in = getAssets().open("mustang.png")) {
+            return Bitmap.createScaledBitmap(android.graphics.BitmapFactory.decodeStream(in), dp(58), dp(58), true);
+        } catch (java.io.IOException e) { throw new RuntimeException(e); }
         int s = dp(39);
         Bitmap b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
@@ -913,6 +917,15 @@ public class MainActivity extends Activity {
         menu.addView(main("Internet and privacy", v -> showInternet()), buttonSize());
         menu.addView(main("Offline maps", v -> { menuShown = true; showMaps(); }), buttonSize());
         menu.addView(main("Theme: " + theme.name, v -> showThemes()), buttonSize());
+        Button car = main(carName(), null);
+        car.setOnClickListener(v -> {
+            settings().edit().putBoolean("mustang", !mustang()).apply();
+            car.setText(carName());
+            if (GaugeService.running != null) GaugeService.running.sendCar();
+            carView.setImageBitmap(carMark());
+            if (style != null) style.addImage("driver", carMark());
+        });
+        menu.addView(car, buttonSize());
         menu.addView(main("Open Google Maps links here", v -> startActivity(new Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + getPackageName())))), buttonSize());
         menu.addView(changeHome = main("", v -> {
             show(menuBox, false);
@@ -1019,6 +1032,9 @@ public class MainActivity extends Activity {
         sheetBox.scrollTo(0, 0);
         sheetBox.setVisibility(View.VISIBLE);
     }
+
+    private boolean mustang() { return GaugeService.mustang(this); }
+    private String carName() { return mustang() ? "On the map: Mustang" : "On the map: arrow"; }
 
     private void showThemes() {
         openSheet("Theme");

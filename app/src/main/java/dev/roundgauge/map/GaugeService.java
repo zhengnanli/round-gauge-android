@@ -46,7 +46,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     private volatile boolean agreed; // to ask the server, for this trip
     static volatile String goal = "", problem = ""; // the name of the destination; why there is no route
 
-    private static final int POSITION = 1, TILE = 2, ROAD = 5, TURN = 3, ARROW = 4, CLOCK = 7, HOME = 8, LINE = 9, COLORS = 10, DATE = 11, LIMIT = 12, LANES = 13, NOTE = 14, ZOOM = 15, MEASURES = 16, SHOW = 17; // main/map.h of the gauge
+    private static final int POSITION = 1, TILE = 2, ROAD = 5, TURN = 3, ARROW = 4, CLOCK = 7, HOME = 8, LINE = 9, COLORS = 10, DATE = 11, LIMIT = 12, LANES = 13, NOTE = 14, ZOOM = 15, MEASURES = 16, SHOW = 17, CAR = 18; // main/map.h of the gauge
     static final int ARRIVED = 1, AREA = 2, MUSIC = 3, CALL = 4; // note_t in main/gauge.h of the gauge
     static volatile int limit; // km/h; 0: not known
     private static final double UNITS = 4096, WORLD = 1 << 26;
@@ -966,6 +966,8 @@ public class GaugeService extends Service implements GaugeLink.Listener {
 
     private void sendColors() { handler.removeCallbacks(takeTheme); link.send(COLORS, theme(this).forGauge()); }
 
+    static boolean mustang(Context c) { return c.getSharedPreferences("settings", MODE_PRIVATE).getBoolean("mustang", false); }
+    void sendCar() { link.send(CAR, new byte[]{(byte) (mustang(this) ? 1 : 0)}); }
     void sendUnits() { link.send(MEASURES, new byte[]{(byte) (miles(this) ? 1 : 0)}); }
 
     void homeChanged() { handler.post(this::sendHome); }
@@ -1111,6 +1113,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         handler.post(setClock);
         if (havePosition) wantTiles();
         sendUnits();
+        sendCar();
         sendHome();
         sendColors();
         sendDrive();
