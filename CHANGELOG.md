@@ -1,5 +1,10 @@
 # Changes
 
+## Not released
+
+- Each of the other routes has its own color, the same on the map, on its time and on its button. The colors differ from the roads of each theme, also for color-blind drivers.
+- The text in the panel of the trip is in the middle of its height.
+
 ## 1.1.0 (December 28, 2026)
 
 - "Internet and privacy" in the menu: never, ask me, or allowed. "Ask me" is set from the start, unless the old switch for the internet was off, which becomes "Never". The page lists what was sent.

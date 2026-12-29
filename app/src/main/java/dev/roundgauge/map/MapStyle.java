@@ -64,8 +64,8 @@ final class MapStyle {
         map("houses", "building", "fill-extrusion", 14, null, "", "'fill-extrusion-color':['interpolate',['linear'],['coalesce',['get','render_height'],5],0,'" + t.houses[0] + "',40,'" + t.houses[1] + "',150,'" + t.houses[2] + "'],"
                 + "'fill-extrusion-height':['coalesce',['get','render_height'],5],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':0.75");
         String route = "['interpolate',['exponential',1.5],['zoom'],8,%s,16,%s,19,%s]", round = "'line-cap':'round','line-join':'round'";
-        own("others-rim", OTHERS, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 6, 12, 26));
-        own("others-line", OTHERS, "line", round, "'line-color':'" + t.other() + "','line-width':" + String.format(route, 4, 9, 21));
+        own("others-rim", OTHERS, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 5, 10, 21));
+        own("others-line", OTHERS, "line", round, "'line-color':['to-color',['get','color']],'line-width':" + String.format(route, 3, 7, 16));
         own("driven-rim", DRIVEN, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 6, 12, 26));
         own("driven-line", DRIVEN, "line", round, "'line-color':'" + (t.light ? "#a3a5aa" : "#686b72") + "','line-width':" + String.format(route, 4, 9, 21));
         own("after-glow", AFTER, "line", round, "'line-color':'" + t.route + "','line-opacity':0.4,'line-blur':10,'line-width':" + String.format(route, 9, 24, 44));

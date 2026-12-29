@@ -25,7 +25,7 @@ sends the position over Bluetooth, so that the gauge can draw its own map.
 - **Search on the internet:** a button below the results, for places that are not on the phone. Nothing is sent before you tap it.
 - **Stops:** "Add a stop" before the start or behind the three dots. The app puts a new stop where the way is shortest, and the arrow moves it one place forward. The voice and the gauge announce it.
 - **Turn by turn:** the next two turns, the arrival time, and a voice. It finds a new route when you leave the old one.
-- **Choice of routes:** up to three at the start, with the time on the map, the distance and the main road. A tap on the map or on a button takes another one. "Start" begins the guidance, here and on the gauge, and "End" stops it.
+- **Choice of routes:** up to three at the start, with the time on the map, the distance and the main road. Each has its own color, on the map and on its button. A tap on the map or on a button takes another one. "Start" begins the guidance, here and on the gauge, and "End" stops it.
 - **New route:** after a wrong turn, mostly within 4 to 6 seconds, also without the internet.
 - **No highways:** a switch beside the one for tolls. When it is off, the fastest way is first.
 - **No tolls:** before the start and during the drive. Where no way is free of tolls, it takes one with few.

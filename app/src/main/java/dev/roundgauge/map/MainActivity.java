@@ -405,8 +405,11 @@ public class MainActivity extends Activity {
         return best;
     }
 
+    /** For words on this color */
+    private static int on(int back) { return Color.luminance(back) > 0.3 ? 0xFF000000 : 0xFFFFFFFF; }
+
     /** A sign with a point below */
-    private Bitmap timeMark(String text, boolean now) {
+    private Bitmap timeMark(String text, int back) {
         Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
         q.setTextSize(dp(15));
         q.setTypeface(Typeface.DEFAULT_BOLD);
@@ -420,7 +423,6 @@ public class MainActivity extends Activity {
         end.lineTo(b.getWidth() / 2f + tip, rim + h - 1);
         end.close();
         box.op(end, Path.Op.UNION);
-        int back = now ? ROUTE : theme.color(theme.other());
         q.setColor(back);
         c.drawPath(box, q);
         q.setStyle(Paint.Style.STROKE);
@@ -428,7 +430,7 @@ public class MainActivity extends Activity {
         q.setColor(theme.color(theme.halo()));
         c.drawPath(box, q);
         q.setStyle(Paint.Style.FILL);
-        q.setColor(Color.luminance(back) > 0.3 ? 0xFF000000 : 0xFFFFFFFF);
+        q.setColor(on(back));
         c.drawText(text, rim + dp(10), rim + h / 2 - (q.ascent() + q.descent()) / 2, q);
         return b;
     }
@@ -445,25 +447,29 @@ public class MainActivity extends Activity {
         StringBuilder lines = new StringBuilder(), times = new StringBuilder();
         boolean miles = GaugeService.miles(this);
         double west = 180, east = -180, south = 90, north = -90;
+        int other = 0;
         for (Route r : all) {
+            String color = r == now ? theme.route : theme.others[other++ % theme.others.length]; // of its line, its time and its button
             for (int i = 0; i < r.lat.length; i++) { west = Math.min(west, r.lon[i]); east = Math.max(east, r.lon[i]); south = Math.min(south, r.lat[i]); north = Math.max(north, r.lat[i]); }
             long min = Math.max(1, Math.round(r.seconds() / 60));
             String via = r.via();
             Button b = chip((min >= 60 ? min / 60 + " h " + min % 60 : "" + min) + " min  \u00b7  " + Route.distance(r.length(), miles) + (r.tolls ? "  \u00b7  Tolls" : "") + (via.isEmpty() ? "" : "\nvia " + via),
                     v -> { if (GaugeService.running != null) GaugeService.running.take(r); });
             b.setMaxLines(2);
-            b.setBackground(shape(r == now ? ACCENT : CHIP, 18));
-            b.setTextColor(r == now ? theme.onAccent : INK);
+            GradientDrawable box = shape(r == now ? ROUTE : CHIP, 18);
+            box.setStroke(dp(3), theme.color(color));
+            b.setBackground(box);
+            b.setTextColor(r == now ? on(ROUTE) : INK);
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(52));
             p.setMargins(0, dp(8), dp(8), 0);
             choice.addView(b, p);
             int number = all.indexOf(r);
-            style.addImage("time" + number, timeMark(min >= 60 ? min / 60 + " h " + min % 60 + " min" : min + " min", r == now));
+            style.addImage("time" + number, timeMark(min >= 60 ? min / 60 + " h " + min % 60 + " min" : min + " min", theme.color(color)));
             double[] at = own(r, all);
             times.append(times.length() == 0 ? "" : ",").append("{\"type\":\"Feature\",\"properties\":{\"route\":").append(number).append(",\"image\":\"time").append(number)
                     .append("\"},\"geometry\":").append(point(at[0], at[1])).append('}');
             if (r == now) continue;
-            lines.append(lines.length() == 0 ? "" : ",").append("{\"type\":\"Feature\",\"properties\":{\"route\":").append(number).append("},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[");
+            lines.append(lines.length() == 0 ? "" : ",").append("{\"type\":\"Feature\",\"properties\":{\"route\":").append(number).append(",\"color\":\"").append(color).append("\"},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[");
             double[][] c = r.drawn();
             for (int i = 0; i < c[0].length; i++) lines.append(i == 0 ? "[" : ",[").append(c[1][i]).append(',').append(c[0][i]).append(']');
             lines.append("]}}");
@@ -812,7 +818,7 @@ public class MainActivity extends Activity {
 
         // The rest of the trip
         tripBar = column();
-        tripBar.setPadding(dp(18), dp(10), dp(14), dp(4));
+        tripBar.setPadding(dp(18), dp(7), dp(14), dp(7));
         tripBar.setBackground(shape(PANEL, 26));
         trip = new TextView(this);
         trip.setTextColor(INK);
