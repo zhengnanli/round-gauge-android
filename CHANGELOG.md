@@ -2,6 +2,7 @@
 
 ## Not released
 
+- The pin of the goal has a smooth outline.
 - The X in the search bar shows only when there is something to close, and "Where to?" is fainter.
 - A list of places opens at its top, and the keyboard closes when a finger moves the list.
 

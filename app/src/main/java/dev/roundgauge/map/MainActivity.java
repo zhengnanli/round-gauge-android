@@ -309,15 +309,14 @@ public class MainActivity extends Activity {
         Canvas c = new Canvas(b);
         c.scale(s / 64f, s / 64f);
         Path p = new Path();
-        p.addCircle(32, 24, 18, Path.Direction.CW);
-        Path tip = new Path();
-        tip.moveTo(16, 33);
-        tip.lineTo(32, 61);
-        tip.lineTo(48, 33);
-        tip.close();
-        p.op(tip, Path.Op.UNION);
+        // One line: around the circle, then along its two tangents to the tip
+        float down = (float) Math.toDegrees(Math.acos(18.0 / 36));
+        p.arcTo(14, 6, 50, 42, 90 + down, 360 - 2 * down, true);
+        p.lineTo(32, 60);
+        p.close();
         Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
         q.setStyle(Paint.Style.STROKE);
+        q.setStrokeJoin(Paint.Join.ROUND);
         q.setStrokeWidth(5);
         q.setColor(0xFF12052A);
         c.drawPath(p, q);
