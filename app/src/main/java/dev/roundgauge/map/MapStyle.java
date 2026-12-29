@@ -14,20 +14,22 @@ final class MapStyle {
     private final List<File> maps;
 
     private final Theme t;
+    private final boolean online;
 
-    private MapStyle(List<File> maps, Theme t) { this.maps = maps; this.t = t; }
+    private MapStyle(List<File> maps, Theme t, boolean online) { this.maps = maps; this.t = t; this.online = online; }
 
-    static String json(List<File> maps, Theme t) {
+    /** online: with the map of the internet. MapLibre asks its server as soon as the style names it, also when no layer shows it */
+    static String json(List<File> maps, Theme t, boolean online) {
         StringBuilder sources = new StringBuilder("'world':{'type':'geojson','data':'asset://world.json','maxzoom':8,'attribution':'Natural Earth'},");
         for (int i = 0; i < maps.size(); i++)
             sources.append("'m").append(i).append("':{'type':'vector','url':'pmtiles://file://").append(maps.get(i).getPath())
                     .append("','attribution':'© OpenMapTiles © OpenStreetMap contributors'},");
         // For places without a map file: hidden until such a place is on the screen (showOnline() in MainActivity)
-        sources.append("'mnet':{'type':'vector','url':'https://tiles.openfreemap.org/planet'},");
+        if (online) sources.append("'mnet':{'type':'vector','url':'https://tiles.openfreemap.org/planet'},");
         for (String s : new String[]{ROUTE, AFTER, DRIVEN, OTHERS, TIMES, GOAL, HOME, CAR, MARKS})
             sources.append("'").append(s).append("':{'type':'geojson','data':{'type':'FeatureCollection','features':[]}},");
         sources.setLength(sources.length() - 1);
-        MapStyle s = new MapStyle(maps, t);
+        MapStyle s = new MapStyle(maps, t, online);
         s.draw();
         s.layers.setLength(s.layers.length() - 1);
         return ("{'version':8,'glyphs':'asset://fonts/{fontstack}/{range}.pbf','light':{'color':'#ffffff','intensity':0.25},'sources':{" + sources
@@ -107,7 +109,7 @@ final class MapStyle {
 
     /** One layer for each map file, and one for the internet. */
     private void map(String id, String source, String type, int zoom, String filter, String layout, String paint) {
-        for (int i = -1; i < maps.size(); i++) {
+        for (int i = online ? -1 : 0; i < maps.size(); i++) {
             String from = i < 0 ? NET : "" + i;
             layers.append("{'id':'").append(id).append(from).append("','type':'").append(type).append("','source':'m").append(from).append("','source-layer':'").append(source)
                     .append("','minzoom':").append(i < 0 ? Math.max(NET_ZOOM, zoom) : zoom).append(filter == null ? "" : ",'filter':" + filter)

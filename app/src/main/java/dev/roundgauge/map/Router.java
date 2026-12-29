@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,13 +21,17 @@ final class Router implements AutoCloseable {
     static final String SERVER = "https://valhalla1.openstreetmap.de/route";
     private final Valhalla engine; // null: a server
     private final String server;
+    private final Context context;
 
     Router(Context c, File roads) {
+        context = c;
         engine = new Valhalla(c, ValhallaConfigFactory.INSTANCE.usingTileExtract(roads.getPath(), null));
         server = null;
     }
 
-    Router(String server) {
+    /** The driver, or the settings, must have allowed it */
+    Router(Context c, String server) {
+        context = c;
         engine = null;
         this.server = server;
     }
@@ -38,11 +41,8 @@ final class Router implements AutoCloseable {
     }
 
     private String post(String ask) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(server).openConnection();
+        HttpURLConnection c = Internet.open(context, server, "Route", ask, true);
         try {
-            c.setConnectTimeout(8000);
-            c.setReadTimeout(20000);
-            c.setRequestProperty("User-Agent", "RoundGaugeMap/0.3");
             c.setRequestProperty("Content-Type", "application/json");
             c.setDoOutput(true);
             try (OutputStream out = c.getOutputStream()) { out.write(ask.getBytes(StandardCharsets.UTF_8)); }
@@ -58,15 +58,45 @@ final class Router implements AutoCloseable {
         NoWay() { super("No route found"); }
     }
 
-    /** The best route first. bearing: of the car, or NaN while it stands. more: up to two other ones too, where they are good */
-    List<Route> routes(double fromLat, double fromLon, double bearing, double toLat, double toLon, boolean miles, boolean noTolls, boolean noHighways, boolean more) throws IOException {
+    /** The best route first. bearing: of the car, or NaN while it stands. more: up to two other ones too, where they are good. stops: on the way, each a latitude and a longitude */
+    List<Route> routes(double fromLat, double fromLon, double bearing, double toLat, double toLon, boolean miles, boolean noTolls, boolean noHighways, boolean more, double[]... stops) throws IOException {
+        double far = 0, a = fromLat, o = fromLon;
+        for (int i = 0; i <= stops.length; i++) {
+            double[] p = i < stops.length ? stops[i] : new double[]{toLat, toLon};
+            far += Route.meters(a, o, p[0], p[1]);
+            a = p[0];
+            o = p[1];
+        }
+        if (engine != null || far <= LongWay.MOST) return ask(new LongWay.Part(fromLat, fromLon, bearing, toLat, toLon, Double.NaN), miles, noTolls, noHighways, more, stops);
+        if (stops.length > 0) throw new IOException("With stops, the route server takes trips of up to 1400 km");
+        List<Route> parts = new ArrayList<>();
         try {
-            JSONObject from = new JSONObject().put("lat", fromLat).put("lon", fromLon);
-            if (!Double.isNaN(bearing)) from.put("heading", Math.round(bearing) % 360).put("heading_tolerance", 60);
-            JSONObject ask = new JSONObject().put("costing", "auto")
-                    .put("locations", new JSONArray().put(from).put(new JSONObject().put("lat", toLat).put("lon", toLon)))
+            String line = new JSONObject(Internet.text(context, LongWay.address(fromLat, fromLon, toLat, toLon), "Route")).getJSONArray("routes").getJSONObject(0).getString("geometry");
+            List<LongWay.Part> all = LongWay.parts(fromLat, fromLon, bearing, toLat, toLon, Route.line(line));
+            if (all.size() > 6) throw new IOException("This place is too far away");
+            for (LongWay.Part p : all) {
+                if (!parts.isEmpty()) Thread.sleep(15000); // the server is free, and for all
+                parts.add(ask(p, miles, noTolls, noHighways, false).get(0));
+            }
+        } catch (JSONException e) {
+            throw new IOException("Unreadable route", e);
+        } catch (InterruptedException e) { throw new IOException("Stopped", e); }
+        return List.of(LongWay.joined(parts, true));
+    }
+
+    private static JSONObject place(double lat, double lon, double way) throws JSONException {
+        JSONObject p = new JSONObject().put("lat", lat).put("lon", lon);
+        return Double.isNaN(way) ? p : p.put("heading", Math.round(way) % 360).put("heading_tolerance", 60);
+    }
+
+    private List<Route> ask(LongWay.Part way, boolean miles, boolean noTolls, boolean noHighways, boolean more, double[]... stops) throws IOException {
+        try {
+            JSONArray places = new JSONArray().put(place(way.fromLat, way.fromLon, way.bearing));
+            for (double[] s : stops) places.put(place(s[0], s[1], Double.NaN));
+            places.put(place(way.toLat, way.toLon, way.arriving));
+            JSONObject ask = new JSONObject().put("costing", "auto").put("locations", places)
                     .put("directions_options", new JSONObject().put("units", miles ? "miles" : "kilometers").put("language", "en-US"));
-            if (more) ask.put("alternates", 2);
+            if (more && stops.length == 0) ask.put("alternates", 2);
             JSONObject answer;
             try {
                 JSONObject auto = new JSONObject();
@@ -97,7 +127,15 @@ final class Router implements AutoCloseable {
     }
 
     private static Route read(JSONObject trip) throws JSONException, IOException {
-        JSONObject leg = trip.getJSONArray("legs").getJSONObject(0);
+        JSONArray legs = trip.getJSONArray("legs"); // from one stop to the next
+        List<Route> parts = new ArrayList<>();
+        for (int i = 0; i < legs.length(); i++) parts.add(leg(legs.getJSONObject(i)));
+        Route r = LongWay.joined(parts, false);
+        r.tolls = trip.getJSONObject("summary").optBoolean("has_toll");
+        return r;
+    }
+
+    private static Route leg(JSONObject leg) throws JSONException, IOException {
         double[][] line = Route.line(leg.getString("shape"));
         if (line[0].length < 2) throw new IOException("You are there already");
         JSONArray all = leg.getJSONArray("maneuvers");
@@ -117,9 +155,7 @@ final class Router implements AutoCloseable {
             }
             steps.add(step);
         }
-        Route r = new Route(line[0], line[1], steps);
-        r.tolls = trip.getJSONObject("summary").optBoolean("has_toll");
-        return r;
+        return new Route(line[0], line[1], steps);
     }
 
     private static String words(JSONObject sign, String what, int most) throws JSONException {
@@ -137,7 +173,11 @@ final class Router implements AutoCloseable {
     }
 
     private static void lanes(Route r, JSONObject route) throws JSONException {
-        JSONArray steps = route.getJSONArray("legs").getJSONObject(0).getJSONArray("steps");
+        JSONArray steps = new JSONArray(), legs = route.getJSONArray("legs");
+        for (int i = 0; i < legs.length(); i++) {
+            JSONArray some = legs.getJSONObject(i).getJSONArray("steps");
+            for (int k = 0; k < some.length(); k++) steps.put(some.get(k));
+        }
         int next = 0;
         for (int i = 0; i + 1 < steps.length(); i++) {
             JSONArray banners = steps.getJSONObject(i).optJSONArray("bannerInstructions"), at = steps.getJSONObject(i + 1).getJSONObject("maneuver").getJSONArray("location");

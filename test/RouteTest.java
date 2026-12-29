@@ -1,3 +1,4 @@
+import dev.roundgauge.map.LongWay;
 import dev.roundgauge.map.Route;
 import java.util.List;
 
@@ -114,6 +115,27 @@ public class RouteTest {
         check(most < 3.5 && bend < 35 && sharp > 70, "round corners: " + most + " m beside the road, " + bend + " degrees in 2 m, before " + sharp);
         check(apart(start, new double[]{a[0], o[0]}) < 0.01 && apart(goal, new double[]{a[12], o[12]}) < 0.01, "the ends stay");
         check(round.piece(0, 1e9, 500).length < 100, "few points: " + round.piece(0, 1e9, 500).length + " bytes");
+        // Two ways from stop to stop
+        Route one = new Route(new double[]{37, 37.01, 37.02}, new double[]{-122, -122, -122}, List.of(new Route.Step(1, 0, 2, 60, "Go", "First", "", ""), new Route.Step(4, 2, 2, 0, "You have arrived.", "", "", ""))),
+                two = new Route(new double[]{37.02, 37.02}, new double[]{-122, -121.99}, List.of(new Route.Step(1, 0, 1, 60, "Go", "Second", "", ""), new Route.Step(4, 1, 1, 0, "You have arrived.", "", "", "")));
+        Route trip = LongWay.joined(List.of(one, two), false);
+        trip.name(List.of("Shop"));
+        check(trip.lat.length == 4 && trip.steps.size() == 4 && trip.steps.get(2).from == 2 && trip.steps.get(3).from == 3 && near(trip.seconds(), 120, 0.1) && trip.stopsLeft() == 1, "a trip with a stop");
+        check(trip.moved(37.01, -122, 5) && trip.stopsLeft() == 1 && trip.next().shown().equals("Stop: Shop"), "before the stop");
+        check(trip.moved(37.0199, -122, 5) && trip.stopsLeft() == 0 && !trip.arrived, "at the stop");
+        check(trip.moved(37.02, -121.99, 5) && trip.arrived, "the goal after it");
+        List<double[]> stops = List.of(new double[]{0, 1}, new double[]{0, 5});
+        int[] at = java.util.stream.DoubleStream.of(0.5, 3, 7).mapToInt(v -> Route.position(new double[]{0.01, v}, new double[]{0, 0}, stops, new double[]{0, 10})).toArray();
+        check(java.util.Arrays.equals(at, new int[]{0, 1, 2}) && Route.position(new double[]{0, 3}, null, List.of(), new double[]{0, 10}) == 0, "where a stop goes " + java.util.Arrays.toString(at));
+        Route whole = LongWay.joined(List.of(one, two), true); // parts of a long way
+        check(whole.steps.size() == 2 && whole.steps.get(0).to == 3 && near(whole.seconds(), 120, 0.1), "a way of two parts");
+
+        // 3000 km to the east in pieces of about 9 km, one of them longer
+        double[][] far = new double[2][331];
+        for (int i = 0; i < 331; i++) { far[0][i] = 40; far[1][i] = -110 + i * 0.1 + (i > 148 ? 0.05 : 0); }
+        List<LongWay.Part> parts = LongWay.parts(40, -110, Double.NaN, 40, far[1][330], far);
+        check(parts.size() == 3 && parts.get(0).toLon == parts.get(1).fromLon && near(parts.get(0).toLon, (far[1][148] + far[1][149]) / 2, 1e-9) && near(parts.get(0).arriving, 90, 0.1) && Double.isNaN(parts.get(2).arriving), "parts of a long way: " + parts.size());
+
         System.out.println("route: all checks passed");
     }
 

@@ -2,23 +2,24 @@ package dev.roundgauge.map;
 
 import java.io.*;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.file.Files;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 
-/** Map tiles for the gauge: from the maps on the phone, else from OpenFreeMap, one at a time, and kept. */
+/** Map tiles for the gauge: from the maps on the phone, else from OpenFreeMap if the driver allows it, one at a time, and kept. */
 final class Tiles {
     private static final int MAX_FILES = 600;
     private static final long KEEP_MS = 30L * 24 * 3600 * 1000;
     private final File folder;
     private final java.util.List<PmTiles> maps = new java.util.ArrayList<>();
     private String template;
+    private final android.content.Context context;
 
-    Tiles(File cache, java.util.List<File> files) {
+    Tiles(android.content.Context c, java.util.List<File> files) {
+        context = c;
         for (File f : files) try { maps.add(new PmTiles(f)); } catch (IOException e) { android.util.Log.w("RoundGauge", "map", e); }
-        folder = new File(cache, "tiles");
+        folder = new File(c.getCacheDir(), "tiles");
         folder.mkdirs();
     }
 
@@ -40,11 +41,11 @@ final class Tiles {
         else {
             try {
                 if (template == null) {
-                    Matcher m = Pattern.compile("\"tiles\"\\s*:\\s*\\[\\s*\"([^\"]+)\"").matcher(new String(get("https://tiles.openfreemap.org/planet")));
+                    Matcher m = Pattern.compile("\"tiles\"\\s*:\\s*\\[\\s*\"([^\"]+)\"").matcher(new String(get("https://tiles.openfreemap.org/planet", null)));
                     if (!m.find()) throw new IOException("No tile address");
                     template = m.group(1);
                 }
-                data = get(template.replace("{z}", "14").replace("{x}", "" + x).replace("{y}", "" + y));
+                data = get(template.replace("{z}", "14").replace("{x}", "" + x).replace("{y}", "" + y), Internet.place("/14/" + x + "/" + y + ".pbf"));
             } catch (IOException e) {
                 if (!f.exists()) throw e;
                 data = Files.readAllBytes(f.toPath()); // old roads are better than none
@@ -69,12 +70,9 @@ final class Tiles {
         for (int i = 0; i < all.length - MAX_FILES; i++) all[i].delete();
     }
 
-    private static byte[] get(String address) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
+    private byte[] get(String address, String what) throws IOException {
+        HttpURLConnection c = Internet.open(context, address, "Map squares for the gauge", what, Internet.map);
         try {
-            c.setConnectTimeout(10000);
-            c.setReadTimeout(15000);
-            c.setRequestProperty("User-Agent", "RoundGaugeMap/0.2");
             c.setRequestProperty("Accept-Encoding", "gzip");
             if (c.getResponseCode() == 204 || c.getResponseCode() == 404) return new byte[0]; // open sea
             if (c.getResponseCode() != 200) throw new IOException("Map server says " + c.getResponseCode());

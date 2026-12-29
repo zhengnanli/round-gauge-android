@@ -40,6 +40,10 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     static volatile List<Route> options = List.of(); // the routes to choose from, at the start of the way
     private static final double CHOICE_M = 2000;     // as long as they are offered
     static volatile boolean onMap = true; // the phone has the map of this place
+    static volatile List<Places.Place> stops = List.of(); // on the way to the goal, that are still ahead
+    static volatile boolean offer; // the roads on the phone do not reach the goal, and the driver may ask the server
+    private List<Places.Place> stopsOf; // those that the route goes to: a new stop waits for its route
+    private volatile boolean agreed; // to ask the server, for this trip
     static volatile String goal = "", problem = ""; // the name of the destination; why there is no route
 
     private static final int POSITION = 1, TILE = 2, ROAD = 5, TURN = 3, ARROW = 4, CLOCK = 7, HOME = 8, LINE = 9, COLORS = 10, DATE = 11, LIMIT = 12, LANES = 13, NOTE = 14, ZOOM = 15, MEASURES = 16, SHOW = 17; // main/map.h of the gauge
@@ -111,7 +115,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         files = new MapFiles(this);
         voice = new Voice(this);
         voice.mute = settings(this).getBoolean("mute", false);
-        tiles = new Tiles(getCacheDir(), files.maps);
+        tiles = new Tiles(this, files.maps);
         drives = new Drives(this);
         link = new GaugeLink(this, handler, this);
         loader.execute(this::openPlaces);
@@ -153,6 +157,9 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         demo = null;
         showTheme = null;
         route = null;
+        stops = List.of();
+        offer = false;
+        goal = "";
         preview = false;
         options = List.of();
         fix = null;
@@ -488,6 +495,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
 
     private void record() {
         if (demo != null || !sure()) return;
+        if (!settings(this).getBoolean("drives", true)) { endDrive(); return; }
         Motion.Fix f = fix;
         try { drives.add(System.currentTimeMillis(), f.lat, f.lon, speed, bearing, limit, SystemClock.elapsedRealtime() - carAt < 3000 ? car : null); }
         catch (IOException e) { Log.w(TAG, "drive", e); }
@@ -685,12 +693,50 @@ public class GaugeService extends Service implements GaugeLink.Listener {
             goalLon = lon;
             goal = name;
             problem = "";
+            stops = List.of();
+            offer = agreed = false;
             find(true);
         });
     }
 
-    /** Whether the screen may load from the internet what the phone does not have */
-    static boolean online(Context c) { return settings(c).getBoolean("online", true); }
+    /** The driver allows the route server for this trip */
+    void askServer() { handler.post(() -> { agreed = true; offer = false; find(true); }); }
+
+    /** The way as far as the roads on the phone go is enough */
+    void noServer() { handler.post(() -> { if (route == null) end(); else { offer = false; stops = stopsOf; } }); }
+
+    // Stops on the way
+
+    /** Where it makes the shortest way */
+    void addStop(Places.Place p) {
+        handler.post(() -> {
+            if (goal.isEmpty() || stops.stream().anyMatch(o -> o.lat == p.lat && o.lon == p.lon)) return;
+            Motion.Fix f = fix;
+            List<double[]> all = new ArrayList<>();
+            for (Places.Place o : stops) all.add(new double[]{o.lat, o.lon});
+            List<Places.Place> now = new ArrayList<>(stops);
+            now.add(Route.position(new double[]{p.lat, p.lon}, f == null ? null : new double[]{f.lat, f.lon}, all, new double[]{goalLat, goalLon}), p);
+            changeStops(now);
+        });
+    }
+
+    void removeStop(Places.Place p) { handler.post(() -> { List<Places.Place> now = new ArrayList<>(stops); if (now.remove(p)) changeStops(now); }); }
+
+    /** One place sooner */
+    void raiseStop(Places.Place p) {
+        handler.post(() -> {
+            List<Places.Place> now = new ArrayList<>(stops);
+            int i = now.indexOf(p);
+            if (i < 1) return;
+            Collections.swap(now, i, i - 1);
+            changeStops(now);
+        });
+    }
+
+    private void changeStops(List<Places.Place> now) {
+        stops = List.copyOf(now);
+        find(true);
+    }
 
     /** The maps on the phone changed. */
     void reload() {
@@ -698,7 +744,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         handler.post(() -> {
             files = new MapFiles(this);
             java.util.List<File> maps = files.maps;
-            loader.execute(() -> { tiles = new Tiles(getCacheDir(), maps); openPlaces(); });
+            loader.execute(() -> { tiles = new Tiles(this, maps); openPlaces(); });
             square = -1;
             retryAt = 0;
         });
@@ -724,7 +770,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
             }
             sendLine();
             sendTurn();
-            voice.say(r.next().late);
+            voice.say(r.next().stop != null ? "Your stop, " + r.next().stop : r.next().late);
         });
     }
 
@@ -740,6 +786,8 @@ public class GaugeService extends Service implements GaugeLink.Listener {
             sendLine();
             sendTurn();
             goal = problem = "";
+            stops = List.of();
+            offer = agreed = false;
             voice.silence();
             if (ROUTE.equals(demo)) { demo = null; handler.removeCallbacks(demoStep); }
             getSystemService(NotificationManager.class).notify(1, note(linkState));
@@ -770,34 +818,43 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         final long asked = SystemClock.elapsedRealtime();
         final double way = from.speed > 2 ? bearing : Double.NaN, lat = goalLat, lon = goalLon;
         final boolean miles = miles(this), noTolls = noTolls(this), noHighways = noHighways(this);
+        final List<Places.Place> via = stops;
+        final List<String> names = new ArrayList<>();
+        final double[][] between = new double[via.size()][];
+        for (int i = 0; i < between.length; i++) { between[i] = new double[]{via.get(i).lat, via.get(i).lon}; names.add(via.get(i).name); }
         finding = true;
         problem = first ? "Finding the way" : "";
         finder.execute(() -> {
             Route found = null;
             List<Route> all = List.of();
             String why = "";
+            boolean mayAsk = false;
             try {
                 IOException last = new IOException("There are no roads for navigation on the phone");
                 Route part = null; // ends before the goal, where the roads of the phone end
                 for (File roads : files.routes) { // each set of maps has its own roads
                     if (!routers.containsKey(roads)) routers.put(roads, new Router(this, roads));
-                    try { all = routers.get(roads).routes(from.lat, from.lon, way, lat, lon, miles, noTolls, noHighways, first); found = all.get(0); } catch (IOException e) { last = e; continue; }
+                    try { all = routers.get(roads).routes(from.lat, from.lon, way, lat, lon, miles, noTolls, noHighways, first, between); found = all.get(0); } catch (IOException e) { last = e; continue; }
                     if (Route.meters(found.lat[found.lat.length - 1], found.lon[found.lon.length - 1], lat, lon) < 500
                             && Route.meters(found.lat[0], found.lon[0], from.lat, from.lon) < 500) break;
                     part = found;
                     found = null;
                     all = List.of();
                 }
-                if (found == null && online(this)) try {
+                mayAsk = found == null && Internet.rule(this).equals(Internet.ASK) && !agreed;
+                if (found == null && Internet.allows(this, agreed)) try {
                     // At most one question in 15 s: the server is free, and for all
                     long wait = askedServer + 15000 - SystemClock.elapsedRealtime();
-                    if (askedServer > 0 && wait > 0) Thread.sleep(wait);
+                    for (; askedServer > 0 && wait > 0 && mine == search; wait -= 200) Thread.sleep(Math.min(200, wait));
+                    if (mine != search) return;
                     askedServer = SystemClock.elapsedRealtime();
-                    if (mine == search) { all = new Router(settings(this).getString("routeServer", Router.SERVER)).routes(from.lat, from.lon, way, lat, lon, miles, noTolls, noHighways, first); found = all.get(0); }
+                    all = new Router(this, settings(this).getString("routeServer", Router.SERVER)).routes(from.lat, from.lon, way, lat, lon, miles, noTolls, noHighways, first, between);
+                    found = all.get(0);
+                    askedServer = SystemClock.elapsedRealtime();
                 } catch (InterruptedException e) {
                     return; // the service ends
                 } catch (IOException e) {
-                    last = e instanceof Router.NoWay ? e : new IOException("The roads on the phone do not reach this place, and the route server does not answer", e);
+                    last = e instanceof Router.NoWay || String.valueOf(e.getMessage()).startsWith("With stops") ? e : new IOException("The roads on the phone do not reach this place, and the route server does not answer", e);
                 }
                 if (found == null) found = part;
                 if (found == null) throw last;
@@ -808,11 +865,15 @@ public class GaugeService extends Service implements GaugeLink.Listener {
             final Route r = found;
             final String w = why;
             final List<Route> choice = all;
+            final boolean asks = mayAsk;
+            for (Route o : all) o.name(names);
+            if (found != null && all.isEmpty()) found.name(names);
             handler.post(() -> {
                 if (mine != search) return; // another one was asked for, or none
                 finding = false;
                 askAgainAt = SystemClock.elapsedRealtime() + 8000;
-                if (r == null) { if (route == null) { problem = w; } return; }
+                offer = asks;
+                if (r == null) { if (route == null || first) problem = w; if (route != null && first && !asks) stops = stopsOf; return; }
                 problem = "";
                 if (astray && !first) { // the demo car follows the new route
                     astray = false;
@@ -823,6 +884,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
                 }
                 options = choice.size() > 1 ? choice : preview ? List.of(r) : List.of();
                 route = r;
+                stopsOf = via;
                 sendLine();
                 sendTurn();
                 said = 0;
@@ -839,6 +901,11 @@ public class GaugeService extends Service implements GaugeLink.Listener {
             return;
         }
         if (!options.isEmpty() && r.done > CHOICE_M) options = List.of();
+        while (stopsOf == stops && r.near && stops.size() > r.stopsLeft()) {
+            Log.i(TAG, "a stop is reached");
+            problem = "Stop: " + stops.get(0).name;
+            stopsOf = stops = List.copyOf(stops.subList(1, stops.size()));
+        }
         Route.Step next = r.next();
         if (r.arrived) {
             Log.i(TAG, "arrived");
@@ -854,11 +921,11 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         final int now = 2 * r.step + (late ? 1 : 0);
         if (r.step < r.steps.size() && now > said && early) {
             said = now;
-            String text = late ? next.late : "In " + spoken(r.toStep) + ", " + next.early;
+            String text = next.stop != null ? (late ? "Here is your stop, " : "In " + spoken(r.toStep) + ", your stop, ") + next.stop : late ? next.late : "In " + spoken(r.toStep) + ", " + next.early;
             Log.i(TAG, Math.round(r.toStep) + " m before the turn: " + text);
             voice.say(text);
         }
-        noteTurn(Route.distance(r.toStep, miles(this)) + "  " + (r.far() ? "Continue" + (r.road().isEmpty() ? "" : " on " + r.road()) : next.text));
+        noteTurn(Route.distance(r.toStep, miles(this)) + "  " + (r.far() ? "Continue" + (r.road().isEmpty() ? "" : " on " + r.road()) : next.shown()));
     }
 
     private String noted = "";
@@ -1012,7 +1079,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
             final int type = far ? 8 : next.type; // 8: straight on
             long min = Math.round(r.secondsToGo() / 60);
             boolean miles = miles(this);
-            String street = latin(far ? "Continue" + (r.road().isEmpty() ? "" : " on " + r.road()) : next.type >= 4 && next.type <= 6 ? goal : !next.toward.isEmpty() ? next.toward : next.street.isEmpty() ? next.text : next.street);
+            String street = latin(far ? "Continue" + (r.road().isEmpty() ? "" : " on " + r.road()) : next.stop != null ? next.stop : next.arrives() ? goal : !next.toward.isEmpty() ? next.toward : next.street.isEmpty() ? next.text : next.street);
             String arrival = (min < 60 ? min + " min" : min / 60 + " h " + min % 60 + " min") + "  " + Route.distance(r.left, miles) + "  "
                     + java.time.LocalTime.now().plusSeconds((long) r.secondsToGo()).format(java.time.format.DateTimeFormatter.ofPattern("H:mm", Locale.US));
             byte[] text = (Route.distance(r.toStep, miles) + "\0" + street + "\0" + arrival + "\0" + (far ? "" : latin(next.exit)) + "\0").getBytes(StandardCharsets.US_ASCII);

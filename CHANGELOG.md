@@ -2,6 +2,12 @@
 
 ## Not released
 
+- "Internet and privacy" in the menu: never, ask me, or allowed. "Ask me" is set from the start, unless the old switch for the internet was off, which becomes "Never". The page lists what was sent.
+- With the old switch off, the app still asked OpenFreeMap for the description of the map at each start. Now it sends nothing.
+- Stops on the way, saved places, and a search on the internet after a tap.
+- "Download a state" and "Download from an address". The app reads `.mbtiles` files, also with the Shortbread schema.
+- Routes of more than 1400 km from the route server.
+- A drive can be saved as GPX. All drives can be deleted at once, and the recording can be turned off.
 - When parked with the gauge off and the app out of sight, the app asks for no position until the phone moves. A phone without a sensor for motion still asks every 20 seconds.
 - The app also rests in a garage without a signal, and while Bluetooth is off. Before, it stayed awake there.
 - The quick Bluetooth connection is only for large messages, for example squares of the map. The search for the gauge is slower while the car is parked.

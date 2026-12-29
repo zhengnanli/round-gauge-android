@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
             Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.POST_NOTIFICATIONS};
     private static final String DEMO_ROUTE = "san_francisco"; // in the assets
     private static final int ON = 0xFFFFFFFF; // on the colored buttons
-    private static final int PICK = 2;
+    private static final int PICK = 2, EXPORT = 3;
     private int INK, SOFT, PANEL, ACCENT, CHIP, ROUTE; // of the theme
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -104,6 +104,7 @@ public class MainActivity extends Activity {
         getWindow().setAttributes(rate);
         super.onCreate(b);
         MapLibre.getInstance(this);
+        Internet.guardMap(this);
         theme = GaugeService.theme(this);
         INK = theme.ink; SOFT = theme.soft; PANEL = theme.panel; ACCENT = theme.accent; CHIP = theme.chip;
         closer = GaugeService.closer(this);
@@ -183,7 +184,7 @@ public class MainActivity extends Activity {
         map.getUiSettings().setLogoEnabled(false);
         map.getUiSettings().setAttributionEnabled(false); // it is in the menu
         map.setMaxZoomPreference(19);
-        map.setStyle(new Style.Builder().fromJson(MapStyle.json(files.maps, theme)), s -> {
+        map.setStyle(new Style.Builder().fromJson(MapStyle.json(files.maps, theme, styleOnline = Internet.allowsMap(this))), s -> {
             for (String n : TileEncoder.BLIPS) s.addImage(n, asset(n));
             s.addImage("home", asset("home"));
             s.addImage("driver", carMark());
@@ -237,9 +238,9 @@ public class MainActivity extends Activity {
                 if (i >= 0 && i < all.size() && GaugeService.running != null) GaugeService.running.take(all.get(i));
                 return i >= 0;
             }
-            String[] layers = new String[files.maps.size() + 1];
+            String[] layers = new String[files.maps.size() + (styleOnline ? 1 : 0)];
             for (int i = 0; i < files.maps.size(); i++) layers[i] = MapStyle.PLACES + i;
-            layers[files.maps.size()] = MapStyle.PLACES + MapStyle.NET;
+            if (styleOnline) layers[files.maps.size()] = MapStyle.PLACES + MapStyle.NET;
             List<Feature> hits = map.queryRenderedFeatures(new RectF(s.x - r, s.y - r, s.x + r, s.y + r), layers);
             if (hits.isEmpty()) { choose(null); return true; }
             Feature hit = hits.get(0);
@@ -350,7 +351,12 @@ public class MainActivity extends Activity {
     private void showGoal() {
         if (style == null) return;
         Route r = GaugeService.route;
-        put(MapStyle.GOAL, r != null ? point(r.lat[r.lat.length - 1], r.lon[r.lon.length - 1]) : chosen != null ? point(chosen.lat, chosen.lon) : null, "");
+        List<String> all = new ArrayList<>();
+        if (r != null) all.add(point(r.lat[r.lat.length - 1], r.lon[r.lon.length - 1])); else if (chosen != null) all.add(point(chosen.lat, chosen.lon));
+        for (Places.Place p : GaugeService.stops) all.add(point(p.lat, p.lon));
+        StringBuilder s = new StringBuilder();
+        for (String p : all) s.append(s.length() == 0 ? "" : ",").append("{\"type\":\"Feature\",\"properties\":{},\"geometry\":").append(p).append('}');
+        putAll(MapStyle.GOAL, s);
     }
 
     /** The part of the route that is left. */
@@ -643,7 +649,7 @@ public class MainActivity extends Activity {
         search.setPadding(dp(18), dp(12), dp(8), dp(12));
         search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI | android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN);
         bar.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(round("\u2715", v -> { search.setText(""); hideKeyboard(); seekHome(false); }), new LinearLayout.LayoutParams(dp(44), dp(48)));
+        bar.addView(round("\u2715", v -> { search.setText(""); hideKeyboard(); seekHome(false); adding = false; refresh(); }), new LinearLayout.LayoutParams(dp(44), dp(48)));
         bar.addView(round("\u2630", v -> { hideKeyboard(); boolean open = menuBox.getVisibility() == View.VISIBLE || sheetBox.getVisibility() == View.VISIBLE; sheetBox.setVisibility(View.GONE); menuBox.setVisibility(open ? View.GONE : View.VISIBLE); }), new LinearLayout.LayoutParams(dp(48), dp(48)));
         bar.setBackground(shape(PANEL, 26));
         top.addView(bar);
@@ -775,6 +781,24 @@ public class MainActivity extends Activity {
         cornerRow = corners;
         bottom.addView(corners);
         bottomPanels = bottom;
+        loadMap = main("Load the map from the internet", v -> { Internet.map = true; again(); });
+        loadMap.setVisibility(View.GONE);
+        LinearLayout.LayoutParams middleOf = new LinearLayout.LayoutParams(-1, dp(48));
+        middleOf.topMargin = dp(8);
+        bottom.addView(loadMap, middleOf);
+        offerBox = column();
+        offerBox.setPadding(dp(18), dp(12), dp(18), dp(12));
+        offerBox.setBackground(shape(PANEL, 26));
+        text(offerBox, 16, INK).setText("The roads on the phone do not reach this place. The route server of FOSSGIS can find the way. It learns the start and the goal.");
+        LinearLayout answers = row();
+        answers.setGravity(Gravity.CENTER_VERTICAL);
+        answers.addView(main("Ask it for this trip", v -> { if (GaugeService.running != null) GaugeService.running.askServer(); }), new LinearLayout.LayoutParams(0, dp(48), 1));
+        answers.addView(chip("No", v -> { if (GaugeService.running != null) GaugeService.running.noServer(); }));
+        offerBox.addView(answers);
+        offerBox.setVisibility(View.GONE);
+        LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-1, -2);
+        under.topMargin = dp(8);
+        bottom.addView(offerBox, under);
         note = new TextView(this);
         note.setTextColor(INK);
         note.setTextSize(16);
@@ -806,6 +830,8 @@ public class MainActivity extends Activity {
         choices.setHorizontalScrollBarEnabled(false);
         choices.addView(choice);
         tripBar.addView(choices);
+        stopList = column();
+        tripBar.addView(stopList);
         LinearLayout tripButtons = row();
         tripSlide = new HorizontalScrollView(this);
         tripSlide.setHorizontalScrollBarEnabled(false);
@@ -819,6 +845,13 @@ public class MainActivity extends Activity {
             settings().edit().putBoolean("mute", s.voice.mute).apply();
             refresh();
         });
+        tripButtons.addView(chip("Add a stop", v -> {
+            adding = true;
+            refresh();
+            search.setText("");
+            search.requestFocus();
+            getSystemService(InputMethodManager.class).showSoftInput(search, 0);
+        }));
         tripButtons.addView(mute);
         avoidButtons(tripButtons);
         begin = main("Start", v -> { if (GaugeService.running != null) GaugeService.running.begin(); });
@@ -839,6 +872,7 @@ public class MainActivity extends Activity {
         LinearLayout act = row();
         act.addView(directions = main("Directions", v -> { if (chosen != null) go(chosen); }), new LinearLayout.LayoutParams(0, dp(48), 1));
         act.addView(asHome = main("Set as home", v -> { Places.Place p = chosen; choose(null); setHome(p); }), new LinearLayout.LayoutParams(0, dp(48), 1));
+        act.addView(star = chip("", v -> { if (chosen != null) star(chosen); }));
         act.addView(chip("\u2715", v -> { choose(null); seekHome(false); }));
         asHome.setVisibility(View.GONE);
         act.setGravity(Gravity.CENTER_VERTICAL);
@@ -864,6 +898,7 @@ public class MainActivity extends Activity {
         menu.addView(gaugeDemo, buttonSize());
         menu.addView(main("Drives", v -> showDrives()), buttonSize());
         menu.addView(main("Music and calls on the gauge", v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))), buttonSize());
+        menu.addView(main("Internet and privacy", v -> showInternet()), buttonSize());
         menu.addView(main("Offline maps", v -> { menuShown = true; showMaps(); }), buttonSize());
         menu.addView(main("Theme: " + theme.name, v -> showThemes()), buttonSize());
         menu.addView(main("Open Google Maps links here", v -> startActivity(new Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + getPackageName())))), buttonSize());
@@ -877,8 +912,8 @@ public class MainActivity extends Activity {
         }), buttonSize());
         menu.addView(forgetHome = main("Forget my home", v -> setHome(null)), buttonSize());
         menu.addView(main("Stop and close", v -> { stopService(new Intent(this, GaugeService.class)); finishAndRemoveTask(); }), buttonSize());
-        text(menu, 12, SOFT).setText("\u24d8  Map data \u00a9 OpenStreetMap contributors, \u00a9 OpenMapTiles, Natural Earth. More places for the search: Overture Maps Foundation. Drawn with MapLibre. Your position goes to the gauge. Where the phone or the gauge "
-                + "has no map, the app asks OpenFreeMap for the squares it needs. Where it has no roads, it sends the start and the goal of the route to the server of FOSSGIS. A link of Google Maps is opened at Google. "
+        text(menu, 12, SOFT).setText("\u24d8  Map data \u00a9 OpenStreetMap contributors, \u00a9 OpenMapTiles, Natural Earth. More places for the search: Overture Maps Foundation. Drawn with MapLibre. Your position goes to the gauge. "
+                + "What goes to the internet, and when, is on the page \"Internet and privacy\". "
                 + "Report a fault in the map: openstreetmap.org/fixthemap");
         menuBox = new ScrollView(this);
         menuBox.addView(menu);
@@ -994,6 +1029,8 @@ public class MainActivity extends Activity {
 
     private void showDrives() {
         openSheet("Drives");
+        boolean records = settings().getBoolean("drives", true);
+        sheet.addView(main(records ? "Record the drives: on" : "Record the drives: off", v -> { settings().edit().putBoolean("drives", !records).apply(); showDrives(); }), buttonSize());
         TextView wait = text(sheet, 14, SOFT);
         wait.setText("Reading the drives");
         final boolean miles = GaugeService.miles(this);
@@ -1014,14 +1051,121 @@ public class MainActivity extends Activity {
                     text(words, 16, INK).setText(when);
                     text(words, 13, SOFT).setText(what);
                     line.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+                    line.addView(chip("GPX", v -> {
+                        export = f;
+                        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/gpx+xml").putExtra(Intent.EXTRA_TITLE, f.getName().replace(".csv", ".gpx")), EXPORT);
+                    }));
                     line.addView(chip("Replay", v -> { start(GaugeService.REPLAY + f.getName()); sheetBox.setVisibility(View.GONE); setFollow(true); }));
                     line.addView(chip("Delete", v -> new android.app.AlertDialog.Builder(this).setMessage("Delete the drive of " + when + "?")
                             .setNegativeButton("Keep", null).setPositiveButton("Delete", (d, w) -> { f.delete(); sheet.removeView(line); }).show()));
                     sheet.addView(line);
                 });
             }
-            handler.post(() -> wait.setText(all.isEmpty() ? "The phone records each drive from now on. The files stay on the phone." : "The files stay on the phone. The newest 200 are kept."));
+            handler.post(() -> {
+                if (isDestroyed() || wait.getParent() == null) return;
+                wait.setText(all.isEmpty() ? records ? "The phone records each drive from now on. The files stay on the phone." : "No drives" : "The files stay on the phone. The newest 200 are kept.");
+                if (!all.isEmpty()) sheet.addView(main("Delete all drives", v -> new android.app.AlertDialog.Builder(this).setMessage("Delete all " + all.size() + " drives from the phone?")
+                        .setNegativeButton("Keep", null).setPositiveButton("Delete", (d, w) -> { for (File f : all) f.delete(); showDrives(); }).show()), buttonSize());
+            });
         }, "drives").start();
+    }
+
+    private Button loadMap, star;
+    private LinearLayout offerBox, stopList;
+    private boolean adding; // the next place is a stop on the way
+    private List<Places.Place> stopsShown = List.of();
+    private File export;
+
+    private void showStops() {
+        stopList.removeAllViews();
+        List<Places.Place> all = stopsShown = GaugeService.stops;
+        for (Places.Place p : all) {
+            LinearLayout line = row();
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            TextView t = text(line, 16, INK);
+            t.setText(p.name);
+            t.setSingleLine();
+            t.setEllipsize(TextUtils.TruncateAt.END);
+            t.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+            if (p != all.get(0)) { Button up = chip("\u2191", v -> { if (GaugeService.running != null) GaugeService.running.raiseStop(p); }); up.setContentDescription("Sooner"); line.addView(up); }
+            Button no = chip("\u2715", v -> { if (GaugeService.running != null) GaugeService.running.removeStop(p); });
+            no.setContentDescription("Remove the stop " + p.name);
+            line.addView(no);
+            stopList.addView(line);
+        }
+    }
+
+    private boolean offline() {
+        if (!Internet.rule(this).equals(Internet.NEVER)) return false;
+        Toast.makeText(this, "The internet is off: see Internet and privacy in the menu", Toast.LENGTH_LONG).show();
+        return true;
+    }
+
+    private void showInternet() {
+        openSheet("Internet and privacy");
+        String rule = Internet.rule(this);
+        LinearLayout three = row();
+        for (String[] r : new String[][]{{"Never", Internet.NEVER}, {"Ask me", Internet.ASK}, {"Allowed", Internet.ALWAYS}}) {
+            Button b = chip(r[0], v -> {
+                Internet.setRule(this, r[1]);
+                Internet.map = false;
+                if (r[1].equals(Internet.NEVER)) Area.stop = true;
+                if (styleOnline != Internet.allowsMap(this)) again();
+                showInternet();
+            });
+            boolean on = r[1].equals(rule);
+            b.setBackground(shape(on ? ACCENT : CHIP, 18));
+            b.setTextColor(on ? theme.onAccent : INK);
+            b.setContentDescription(r[0] + (on ? ": on" : ": off"));
+            ((LinearLayout.LayoutParams) b.getLayoutParams()).width = 0;
+            ((LinearLayout.LayoutParams) b.getLayoutParams()).weight = 1;
+            three.addView(b);
+        }
+        sheet.addView(three);
+        text(sheet, 14, SOFT).setText(rule.equals(Internet.NEVER) ? "The app sends nothing to the internet. The gauge is on Bluetooth."
+                : rule.equals(Internet.ASK) ? "The app sends something only after a tap: to load the map, to ask the route server, to search, to open a short link, or to download."
+                : "Missing maps and routes come from the internet without a question. A search goes there only after a tap.");
+        List<Internet.Sent> all = Internet.sent(this);
+        TextView head = text(sheet, 18, INK);
+        head.setPadding(0, dp(12), 0, dp(2));
+        head.setText("What was sent");
+        text(sheet, 13, SOFT).setText(all.isEmpty() ? "Nothing was sent." : Internet.requests(this) + " questions. The list stays on the phone. The servers also see the address of your internet connection.");
+        if (!all.isEmpty()) sheet.addView(main("Delete the list", v -> { Internet.forget(this); showInternet(); }), buttonSize());
+        for (Internet.Sent s : all.subList(0, Math.min(100, all.size()))) {
+            text(sheet, 15, INK).setText(s.why + (s.times > 1 ? "  \u00b7  " + s.times + " times" : ""));
+            TextView t = text(sheet, 12, SOFT);
+            t.setText(android.text.format.DateUtils.formatDateTime(this, s.at, android.text.format.DateUtils.FORMAT_SHOW_DATE | android.text.format.DateUtils.FORMAT_SHOW_TIME | android.text.format.DateUtils.FORMAT_ABBREV_ALL) + "  \u00b7  " + s.to + "\n" + s.what);
+            t.setTextIsSelectable(true);
+        }
+    }
+
+    private void showStates() {
+        openSheet("Download a state");
+        text(sheet, 13, SOFT).setText("The phone converts the file, and needs twice its size for the moment. Keep the app open. Source: download.geofabrik.de");
+        for (Area.State s : Area.STATES) {
+            Button b = plain(s.name + "  \u00b7  " + s.megabytes + " MB", v -> {
+                if (Area.busy || offline()) return;
+                Area.download(getApplicationContext(), s);
+                showMaps();
+            });
+            b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            b.setTextSize(16);
+            b.setBackground(null);
+            sheet.addView(b, new LinearLayout.LayoutParams(-1, dp(46)));
+        }
+    }
+
+    private void askAddress() {
+        if (Area.busy || offline()) return;
+        EditText address = new EditText(this);
+        address.setHint("https://");
+        address.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        new android.app.AlertDialog.Builder(this).setTitle("Address of a map file").setView(inset(address)).setNegativeButton("Cancel", null).setPositiveButton("Download", (d, w) -> {
+            Area.State s = Area.at(address.getText().toString());
+            if (s == null) { Toast.makeText(this, "This is no https address of a file .mbtiles, .pmtiles, .db or .tar", Toast.LENGTH_LONG).show(); return; }
+            Area.download(getApplicationContext(), s);
+            showMaps();
+        }).show();
     }
 
     private void showMaps() {
@@ -1042,21 +1186,21 @@ public class MainActivity extends Activity {
         areaState = text(sheet, 14, SOFT);
         areaButton = main("", v -> {
             if (Area.busy) { Area.stop = true; return; }
+            if (offline()) return;
             LatLngBounds b = map.getProjection().getVisibleRegion().latLngBounds;
             Area.download(getApplicationContext(), b.getLatSouth(), b.getLonWest(), b.getLatNorth(), b.getLonEast());
         });
         sheet.addView(areaButton, buttonSize());
-        text(sheet, 13, SOFT).setText("Move the map to the area first. It comes from OpenFreeMap: the map and the search. Routes there need the internet. Save a larger region in several parts.");
+        text(sheet, 13, SOFT).setText("Move the map to the area first. It comes from OpenFreeMap: the map and the search. Routes there need the internet. Save a larger region in several parts, or take a state.");
+        sheet.addView(main("Download a state", v -> showStates()), buttonSize());
+        text(sheet, 13, SOFT).setText("From Geofabrik: the map and the search for places and streets. House numbers, heights of buildings and the roads for routes are missing.");
+        sheet.addView(main("Download from an address", v -> askAddress()), buttonSize());
+        text(sheet, 13, SOFT).setText("A file .mbtiles, .pmtiles, .db or .tar at any https address, for example of another source or of your own computer.");
         sheet.addView(main("Add map files", v -> {
             if (Area.busy) return;
             startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK);
         }), buttonSize());
-        text(sheet, 13, SOFT).setText("Files of tools/make_map.sh, made on a computer: choose the .pmtiles, places.db and routes.tar of one folder together. They have the roads for routes without the internet.");
-        Button net = main("", null);
-        Runnable name = () -> net.setText(GaugeService.online(this) ? "Missing maps and routes from the internet: on" : "Missing maps and routes from the internet: off");
-        name.run();
-        net.setOnClickListener(v -> { settings().edit().putBoolean("online", !GaugeService.online(this)).apply(); lookedAt = -1; name.run(); });
-        sheet.addView(net, buttonSize());
+        text(sheet, 13, SOFT).setText("A file .mbtiles, or files of tools/make_map.sh, made on a computer: choose the .pmtiles, places.db and routes.tar of one folder together. They have the roads for routes without the internet.");
         showArea();
     }
 
@@ -1075,6 +1219,17 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int code, int result, Intent i) {
         super.onActivityResult(code, result, i);
+        if (code == EXPORT && result == RESULT_OK && i != null && i.getData() != null && export != null) {
+            final File f = export;
+            new Thread(() -> {
+                String done = "The drive is saved as GPX";
+                try (java.io.OutputStream out = getContentResolver().openOutputStream(i.getData())) { out.write(Drives.gpx(f).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+                catch (IOException | RuntimeException e) { android.util.Log.w("RoundGauge", "export", e); done = "The drive was not saved: " + e.getMessage(); }
+                final String say = done;
+                handler.post(() -> { if (!isDestroyed()) Toast.makeText(this, say, Toast.LENGTH_LONG).show(); });
+            }, "export").start();
+            return;
+        }
         if (code != PICK || result != RESULT_OK || i == null) return;
         java.util.List<Uri> all = new java.util.ArrayList<>();
         if (i.getClipData() != null) for (int k = 0; k < i.getClipData().getItemCount(); k++) all.add(i.getClipData().getItemAt(k).getUri());
@@ -1091,11 +1246,12 @@ public class MainActivity extends Activity {
     }
 
     private long lookedAt = -1; // the squares on the screen
-    private boolean onlineShown;
+    private boolean onlineShown, styleOnline; // styleOnline: the map of the internet is a part of the style
+    private boolean missing; // the phone has no map of a part of the screen
 
     /** Where the phone has no map, the one from the internet. MapLibre keeps what it loaded. */
     private void showOnline() {
-        boolean near = map.getCameraPosition().zoom >= MapStyle.NET_ZOOM && GaugeService.online(this);
+        boolean near = map.getCameraPosition().zoom >= MapStyle.NET_ZOOM;
         LatLngBounds b = map.getProjection().getVisibleRegion().latLngBounds;
         // Nine points of the screen, as squares of zoom 14
         int west = square(b.getLonWest(), 14), east = square(b.getLonEast(), 14), north = row(b.getLatNorth(), 14), south = row(b.getLatSouth(), 14);
@@ -1112,7 +1268,9 @@ public class MainActivity extends Activity {
             }
             final boolean want = !here;
             handler.post(() -> {
-                if (style == null || now != lookedAt || want == onlineShown) return;
+                if (style == null || now != lookedAt) return;
+                missing = want;
+                if (!styleOnline || want == onlineShown) return;
                 onlineShown = want;
                 for (org.maplibre.android.style.layers.Layer l : style.getLayers())
                     if (l.getId().endsWith(MapStyle.NET)) l.setProperties(org.maplibre.android.style.layers.PropertyFactory.visibility(want ? "visible" : "none"));
@@ -1176,12 +1334,13 @@ public class MainActivity extends Activity {
         if (style != null) { showOptions(); showRoute(); showMarks(); showOnline(); }
         if (sheetBox.getVisibility() == View.VISIBLE) showArea();
         boolean preview = GaugeService.preview;
-        show(turnBar, r != null && !preview);
+        show(turnBar, r != null && !preview && !adding);
         show(begin, preview);
         show(more, !preview);
         if (r == null || preview) moreShown = false;
         show(choices, preview || moreShown);
         show(tripSlide, preview || moreShown);
+        show(stopList, preview || moreShown);
         show(center, !follow && !preview && f != null);
         set(end, preview ? "Cancel" : "End");
         if (endShown != (preview ? 1 : 2)) {
@@ -1189,11 +1348,19 @@ public class MainActivity extends Activity {
             end.setBackground(shape(preview ? CHIP : 0xFFD32F3A, 18));
             end.setTextColor(preview ? INK : 0xFFFFFFFF);
         }
-        show(tripBar, r != null);
-        show(searchBar, r == null);
-        show(card, r == null && chosen != null);
+        boolean offered = GaugeService.offer;
+        if (GaugeService.goal.isEmpty()) adding = false;
+        String hint = adding ? "Search for a stop" : asHome.getVisibility() == View.VISIBLE ? "Where is your home?" : "Where to?";
+        if (!hint.contentEquals(search.getHint())) search.setHint(hint);
+        if (stopsShown != GaugeService.stops) { if (style != null) showGoal(); showStops(); }
+        show(offerBox, offered && !adding);
+        show(tripBar, r != null && !offered && !adding);
+        if (adding) show(turnBar, false);
+        show(searchBar, r == null && !offered || adding);
+        show(card, r == null && !offered && chosen != null);
+        show(loadMap, missing && !styleOnline && !offered && chosen == null && Internet.rule(this).equals(Internet.ASK));
         // One thing at a time: the search, or the menu, or a place, or the way
-        boolean finding = r == null && (search.hasFocus() || resultsScroll.getVisibility() == View.VISIBLE);
+        boolean finding = (r == null || adding) && (search.hasFocus() || resultsScroll.getVisibility() == View.VISIBLE);
         boolean opened = menuBox.getVisibility() == View.VISIBLE || sheetBox.getVisibility() == View.VISIBLE;
         show(bottomPanels, !finding && !(wide() && opened));
         show(quickRow, !(wide() && (finding || opened || chosen != null)));
@@ -1205,14 +1372,14 @@ public class MainActivity extends Activity {
             show(exit, !far && next.exit.length() > 0 && !next.exit.equals("-"));
             set(exit, "EXIT " + next.exit);
             set(distance, Route.distance(r.toStep, miles));
-            set(instruction, far ? "Continue" + (r.road().isEmpty() ? "" : " on " + r.road()) : next.text);
+            set(instruction, far ? "Continue" + (r.road().isEmpty() ? "" : " on " + r.road()) : next.shown());
             byte[] now = s == null ? new byte[0] : s.lanes(r);
             show(lanes, now.length > 0);
             lanes.show(now);
             int after = far ? r.step : r.step + 1;
             boolean more = after < r.steps.size();
             show(then, more);
-            if (more) set(then, "Then: " + r.steps.get(after).text);
+            if (more) set(then, "Then: " + r.steps.get(after).shown());
             long min = Math.round(r.secondsToGo() / 60);
             trip.setText((min >= 60 ? min / 60 + " h " + min % 60 : "" + Math.max(1, min)) + " min  \u00b7  " + Route.distance(r.left, miles) + "  \u00b7  "
                     + LocalTime.now().plusSeconds((long) r.secondsToGo()).format(DateTimeFormatter.ofPattern(miles ? "h:mm a" : "HH:mm", Locale.US)) + (r.tolls ? "  \u00b7  Tolls" : ""));
@@ -1269,20 +1436,54 @@ public class MainActivity extends Activity {
             resultsScroll.setVisibility(View.VISIBLE);
             return;
         }
-        if (places == null || text.trim().length() < 2) { resultsScroll.setVisibility(View.GONE); return; }
+        if (text.trim().length() < 2) { resultsScroll.setVisibility(View.GONE); return; }
         Motion.Fix f = GaugeService.fix;
         // Around the car, or around the part of the map that the driver looks at
         LatLng at = map != null && (f == null || !follow) ? map.getCameraPosition().target : f != null ? new LatLng(f.lat, f.lon) : new LatLng(39.5, -98.35);
         LatLng from = f != null ? new LatLng(f.lat, f.lon) : at;
         finder.execute(() -> {
-            List<Places.Place> all = places.find(text, at.getLatitude(), at.getLongitude());
+            List<Places.Place> all = places == null ? List.of() : places.find(text, at.getLatitude(), at.getLongitude());
             handler.post(() -> {
                 if (!text.equals(search.getText().toString())) return; // typed on
                 results.removeAllViews();
                 for (Places.Place p : all) showResult(p, from);
-                if (all.isEmpty()) { TextView t = text(results, 16, SOFT); t.setText("Nothing found"); t.setPadding(dp(18), dp(12), dp(18), dp(12)); }
+                if (all.isEmpty()) says("Nothing found on the phone");
+                if (!Internet.rule(this).equals(Internet.NEVER)) offerSearch(text, all, at, from);
                 resultsScroll.setVisibility(View.VISIBLE);
             });
+        });
+    }
+
+    private TextView says(String what) {
+        TextView t = text(results, 16, SOFT);
+        t.setText(what);
+        t.setPadding(dp(18), dp(12), dp(18), dp(12));
+        return t;
+    }
+
+    /** The words go to the server only after this tap */
+    private void offerSearch(String text, List<Places.Place> known, LatLng at, LatLng from) {
+        TextView t = says("Search the internet");
+        t.setTextColor(ACCENT);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setOnClickListener(v -> {
+            hideKeyboard();
+            t.setOnClickListener(null);
+            t.setText("Searching");
+            new Thread(() -> {
+                List<Places.Place> found = List.of();
+                String why = "Nothing found";
+                try { found = WebSearch.find(getApplicationContext(), text, at.getLatitude(), at.getLongitude()); } catch (IOException e) { android.util.Log.w("RoundGauge", "search", e); why = "The search on the internet does not answer"; }
+                final List<Places.Place> all = found;
+                final String say = why;
+                handler.post(() -> {
+                    if (isDestroyed() || !text.equals(search.getText().toString())) return;
+                    results.removeAllViews();
+                    if (all.isEmpty()) says(say);
+                    for (Places.Place p : all) showResult(p, from);
+                    for (Places.Place p : known) showResult(p, from);
+                });
+            }, "search").start();
         });
     }
 
@@ -1292,7 +1493,9 @@ public class MainActivity extends Activity {
         return link != null ? link : GoogleLink.in("https://" + text.trim());
     }
 
-    private TextView showResult(Places.Place p, LatLng from) {
+    private TextView showResult(Places.Place p, LatLng from) { return showResult(p, from, p); }
+
+    private TextView showResult(Places.Place p, LatLng from, Places.Place to) {
         TextView t = text(results, 16, INK);
         android.text.SpannableStringBuilder s = new android.text.SpannableStringBuilder(p.name + "\n"
                 + (from == null ? "" : Route.distance(Route.meters(from.getLatitude(), from.getLongitude(), p.lat, p.lon), GaugeService.miles(this)) + "  \u00b7  ") + p.detail);
@@ -1300,16 +1503,18 @@ public class MainActivity extends Activity {
         s.setSpan(new android.text.style.RelativeSizeSpan(0.85f), p.name.length(), s.length(), 0);
         t.setText(s);
         t.setPadding(dp(18), dp(9), dp(18), dp(9));
-        t.setOnClickListener(v -> { hideKeyboard(); search.setText(""); remember(p); choose(p); });
+        t.setOnClickListener(v -> { hideKeyboard(); search.setText(""); remember(to); choose(to); });
         return t;
     }
 
     // The last places that were chosen in the search or driven to, the newest first. Only on the phone.
 
-    private List<Places.Place> recent() {
+    private List<Places.Place> recent() { return places("recent"); }
+
+    private List<Places.Place> places(String list) {
         List<Places.Place> all = new ArrayList<>();
         try {
-            JSONArray a = new JSONArray(settings().getString("recent", "[]"));
+            JSONArray a = new JSONArray(settings().getString(list, "[]"));
             for (int i = 0; i < a.length(); i++) { JSONArray p = a.getJSONArray(i); all.add(new Places.Place(p.getString(0), p.getString(1), p.getDouble(2), p.getDouble(3))); }
         } catch (JSONException e) { android.util.Log.w("RoundGauge", "recent places", e); }
         return all;
@@ -1322,11 +1527,43 @@ public class MainActivity extends Activity {
         List<Places.Place> all = recent();
         all.removeIf(o -> o.name.equals(p.name) && Route.meters(o.lat, o.lon, p.lat, p.lon) < 60);
         if (first) all.add(0, p);
+        write("recent", all.subList(0, Math.min(20, all.size())));
+    }
+
+    /** The places that the driver has saved: under a name, or not any more */
+    private void save(Places.Place p, String name) {
+        List<Places.Place> all = places("saved");
+        all.removeIf(o -> Route.meters(o.lat, o.lon, p.lat, p.lon) < 1);
+        if (name != null) all.add(new Places.Place(name, p.detail, p.lat, p.lon));
+        all.sort((a, b) -> a.name.compareToIgnoreCase(b.name));
+        write("saved", all);
+    }
+
+    private boolean isSaved(Places.Place p) { for (Places.Place o : places("saved")) if (Route.meters(o.lat, o.lon, p.lat, p.lon) < 1) return true; return false; }
+
+    private void star(Places.Place p) {
+        if (isSaved(p)) { save(p, null); describe(); return; }
+        EditText name = new EditText(this);
+        name.setText(p.name);
+        name.setSelectAllOnFocus(true);
+        name.setSingleLine();
+        new android.app.AlertDialog.Builder(this).setTitle("Save this place").setView(inset(name)).setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", (d, w) -> { String n = name.getText().toString().trim(); save(p, n.isEmpty() ? p.name : n); describe(); }).show();
+    }
+
+    private View inset(EditText field) {
+        FrameLayout f = new FrameLayout(this);
+        f.setPadding(dp(20), dp(8), dp(20), 0);
+        f.addView(field);
+        return f;
+    }
+
+    private void write(String list, List<Places.Place> all) {
         JSONArray a = new JSONArray();
         try {
-            for (Places.Place o : all.subList(0, Math.min(20, all.size()))) a.put(new JSONArray().put(o.name).put(o.detail).put(o.lat).put(o.lon));
+            for (Places.Place o : all) a.put(new JSONArray().put(o.name).put(o.detail).put(o.lat).put(o.lon));
         } catch (JSONException e) { throw new IllegalStateException(e); } // a coordinate that is no number
-        settings().edit().putString("recent", a.toString()).apply();
+        settings().edit().putString(list, a.toString()).apply();
     }
 
     /** With an empty search: a tap chooses the place again, a long press takes it out. */
@@ -1334,6 +1571,9 @@ public class MainActivity extends Activity {
         List<Places.Place> all = recent();
         results.removeAllViews();
         Motion.Fix f = GaugeService.fix;
+        List<Places.Place> kept = places("saved");
+        for (Places.Place p : kept)
+            showResult(new Places.Place("\u2605 " + p.name, p.detail, p.lat, p.lon), f == null ? null : new LatLng(f.lat, f.lon), p).setOnLongClickListener(v -> { save(p, null); showRecent(); return true; });
         for (Places.Place p : all)
             showResult(p, f == null ? null : new LatLng(f.lat, f.lon)).setOnLongClickListener(v -> { keep(p, false); showRecent(); return true; });
         if (!all.isEmpty()) {
@@ -1342,12 +1582,20 @@ public class MainActivity extends Activity {
             t.setPadding(dp(18), dp(12), dp(18), dp(14));
             t.setOnClickListener(v -> { settings().edit().remove("recent").apply(); showRecent(); });
         }
-        show(resultsScroll, !all.isEmpty());
+        show(resultsScroll, !all.isEmpty() || !kept.isEmpty());
     }
 
     private double linkZoom = 15.5; // geo:latitude,longitude?z=zoom
 
     private void choose(Places.Place p) {
+        if (p != null && adding) { // a stop
+            adding = false;
+            show(resultsScroll, false);
+            hideKeyboard();
+            if (GaugeService.running != null) GaugeService.running.addStop(p);
+            refresh();
+            return;
+        }
         chosen = p;
         showGoal();
         show(resultsScroll, false);
@@ -1365,6 +1613,8 @@ public class MainActivity extends Activity {
         cardName.setText(chosen.name);
         cardDetail.setText(chosen.detail);
         show(cardDetail, !chosen.detail.isEmpty());
+        star.setText(isSaved(chosen) ? "\u2605" : "\u2606");
+        star.setContentDescription(isSaved(chosen) ? "Remove from the saved places" : "Save this place");
     }
 
     private void go(Places.Place p) {
@@ -1417,13 +1667,27 @@ public class MainActivity extends Activity {
         if (style != null) linkZoom = 15.5; // else the map shows it when it is ready
     }
 
-    /** Not on the finder's thread: a slow network must not stop the search */
     private void openGoogle(String link) {
+        String rule = Internet.rule(this);
+        GoogleLink known = GoogleLink.read(link); // most links say the place themselves
+        if (known != null && known.known() || rule.equals(Internet.ALWAYS)) { follow(link); return; }
+        if (rule.equals(Internet.NEVER)) {
+            if (known != null) new Thread(() -> byName(known), "link").start();
+            else Toast.makeText(this, "This short link needs the internet, which is off", Toast.LENGTH_LONG).show();
+            return;
+        }
+        android.app.AlertDialog.Builder ask = new android.app.AlertDialog.Builder(this).setMessage("Only Google knows the exact place of this link. Ask " + Uri.parse(link).getHost() + "?").setPositiveButton("Ask", (d, w) -> follow(link));
+        if (known != null) ask.setNegativeButton("Search the phone", (d, w) -> new Thread(() -> byName(known), "link").start()); else ask.setNegativeButton("No", null);
+        ask.show();
+    }
+
+    /** Not on the finder's thread: a slow network must not stop the search */
+    private void follow(String link) {
         Toast.makeText(this, "Opening the link", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             GoogleLink found = null;
             String why = "This link has no place";
-            try { found = GoogleLink.open(link); } catch (IOException e) { android.util.Log.w("RoundGauge", "link", e); why = "The link needs the internet"; }
+            try { found = GoogleLink.open(link, a -> Internet.open(getApplicationContext(), a, "Link of Google Maps", link, true)); } catch (IOException e) { android.util.Log.w("RoundGauge", "link", e); why = "The link needs the internet"; }
             final GoogleLink g = found;
             if (g != null && !g.known()) { byName(g); return; }
             final String problem = why;

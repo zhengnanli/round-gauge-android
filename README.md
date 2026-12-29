@@ -20,7 +20,10 @@ sends the position over Bluetooth, so that the gauge can draw its own map.
 ## What it does
 
 - **Search** for places, streets and addresses, or tap a sign or hold a point on the map. Links to places from other apps open here too.
-- **Quick search:** Home, my car, banks, gas, food and more, below the search. An empty search shows the last places; hold one to remove it.
+- **Quick search:** Home, my car, banks, gas, food and more, below the search. An empty search shows the saved and the last places; hold one to remove it.
+- **Saved places:** the star on the card of a place, with a name of your choice.
+- **Search on the internet:** a button below the results, for places that are not on the phone. Nothing is sent before you tap it.
+- **Stops:** "Add a stop" before the start or behind the three dots. The app puts a new stop where the way is shortest, and the arrow moves it one place forward. The voice and the gauge announce it.
 - **Turn by turn:** the next two turns, the arrival time, and a voice. It finds a new route when you leave the old one.
 - **Choice of routes:** up to three at the start, with the time on the map, the distance and the main road. A tap on the map or on a button takes another one. "Start" begins the guidance, here and on the gauge, and "End" stops it.
 - **New route:** after a wrong turn, mostly within 4 to 6 seconds, also without the internet.
@@ -36,7 +39,7 @@ sends the position over Bluetooth, so that the gauge can draw its own map.
 - **Themes:** Vice, Night, Day, Sunset, Forest, Ocean, Paper and Mono, and some after code editors: Catppuccin, Dracula, Nord, Gruvbox, Tokyo Night, Solarized, One Dark and Monokai. The gauge has the same themes: a change here or a tap on its map changes both. They can change by themselves: light by day, dark by night.
 - **Speed limit and lanes:** on the phone and on the gauge, from the offline roads. OpenStreetMap has the limit of most highways, but of few small streets, and the lanes of fewer roads.
 - **Battery:** the map draws only when the picture changes. When parked with the gauge off and the app out of sight, the app stops asking for the position after 5.5 minutes, and starts again when the phone moves. The screen stays on during a drive, a route or a connection to the gauge, and for 3 minutes after them. In the battery saver of the phone, the map draws 30 pictures a second instead of 60.
-- **Drives:** the app records each drive on the phone, with the engine data when the gauge is connected, and can replay it on the map.
+- **Drives:** the app records each drive on the phone, with the engine data when the gauge is connected, and can replay it on the map. It keeps the newest 200. The page "Drives" saves one as GPX, deletes one or all, and turns the recording off.
 - **My car:** the place where the gauge lost its power.
 - **Music and calls:** the song and a ringing call on the gauge. Off until you allow the app to read notifications; it uses calls only and keeps nothing.
 - **Home:** "Set my home" in the menu. The phone and the gauge show it, and "Home" below the search leads there.
@@ -58,9 +61,13 @@ What changed: [CHANGELOG.md](CHANGELOG.md).
 
 | Way | Map and search | Routes |
 |---|---|---|
-| Look at a place while online | The map loads, and up to 500 MB of what you saw are kept. No search | From the internet |
+| Look at a place while online | The map loads, and up to 500 MB of what you saw are kept. Search only on the internet | From the internet |
 | "Offline maps" in the menu, "Download the area on the screen" | On the phone. One download has at most 3000 squares and 50 MB, the limit of [OpenFreeMap](https://openfreemap.org/tos/) | From the internet |
+| "Offline maps", "Download a state" | On the phone, without house numbers and heights of buildings. The files come from [Geofabrik](https://download.geofabrik.de), 4 to 855 MB, and the phone converts them | From the internet |
 | Files that you make on a computer | On the phone | On the phone |
+
+The app reads open formats: `.mbtiles` and `.pmtiles` with vector tiles of the OpenMapTiles or Shortbread schema, `.db` (SQLite, the search) and
+`.tar` (Valhalla, the routes). "Download from an address" takes such a file from any https address, and "Add map files" takes it from the phone.
 
 To make the files, you need Python 3 and Java 21. The script downloads OpenStreetMap data from
 [Geofabrik](https://download.geofabrik.de) and converts them with [Planetiler](https://github.com/onthegomap/planetiler)
@@ -87,16 +94,23 @@ the gauge may stop.
 
 ## Privacy
 
-Search, its history and offline routes stay on the phone. The app has no account and no statistics. It uses the internet for these things:
+The app has no account and no statistics. The page "Internet and privacy" in the menu has three settings:
+
+- **Never:** the app sends nothing to the internet.
+- **Ask me** (from the start): the app sends something only after a tap on a button that says so.
+- **Allowed:** missing maps and routes come without a question. A search goes to the internet only after a tap.
+
+The same page lists what was sent, when, and to which server. The list stays on the phone, and you can delete it.
 
 | What | Who sees it |
 |---|---|
-| Squares of the map that are missing on the phone | [OpenFreeMap](https://openfreemap.org) |
-| Start and goal of a route that leaves the roads on the phone | The route server of [FOSSGIS](https://www.fossgis.de/arbeitsgruppen/osm-server/nutzungsbedingungen/) |
-| A link of Google Maps that you open | Google |
+| Squares of the map that are missing on the phone, and "Download the area on the screen" | [OpenFreeMap](https://openfreemap.org) |
+| Start, stops and goal of a route that leaves the roads on the phone | The route server of [FOSSGIS](https://www.fossgis.de/arbeitsgruppen/osm-server/nutzungsbedingungen/). For more than 1400 km, also their second server, routing.openstreetmap.de |
+| The words of a search on the internet, and the area of the map | [Photon](https://photon.komoot.io) of Komoot. For an address in the USA, also the [US Census Bureau](https://geocoding.geo.census.gov) |
+| A short link of Google Maps that you open | Google |
+| The state that you download | [Geofabrik](https://download.geofabrik.de) |
 
-To stop the first two for the screen of the phone, turn off "Missing maps and routes from the internet" on the page
-"Offline maps". Squares for the gauge are still loaded when they are missing.
+Each of these servers also sees the address of your internet connection. Links in the app open in the browser and are not in the list.
 
 The route server is free, and allows 10 questions a minute for all users of an app together.
 
@@ -106,8 +120,9 @@ The route server is free, and allows 10 questions a minute for all users of an a
 |---|---|
 | `app/src/main/java/dev/roundgauge/map/MainActivity.java`, `MapStyle.java`, `Theme.java` | The screen, the map and its colors |
 | `GaugeService.java`, `GaugeLink.java`, `Tiles.java`, `TileEncoder.java` | Position, navigation, and the connection to the gauge |
-| `Router.java`, `Route.java`, `Voice.java` | Routes and announcements |
-| `Places.java`, `Area.java`, `PmTiles.java`, `MapFiles.java` | Search, downloads and map files |
+| `Internet.java`, `WebSearch.java` | The permission for the internet, the list of what was sent, and the search there |
+| `Router.java`, `LongWay.java`, `Route.java`, `Voice.java` | Routes and announcements |
+| `Places.java`, `Area.java`, `PmTiles.java`, `MbTiles.java`, `Shortbread.java`, `MapFiles.java` | Search, downloads and map files |
 | `test/` | Tests that need no phone: `tools/test.sh` |
 
 ```sh

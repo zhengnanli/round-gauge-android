@@ -16,6 +16,20 @@ public final class Route {
             this.type = type; this.from = from; this.to = to; this.seconds = seconds;
             this.text = text; this.street = street; this.early = early; this.late = late;
         }
+
+        public String stop; // where the driver wants to stop on the way; null: this is no such step
+
+        public boolean arrives() { return type >= 4 && type <= 6; }
+
+        /** The same on another part of a line */
+        Step moved(int from, int to, double seconds) {
+            Step s = new Step(type, from, to, seconds, text, street, early, late);
+            s.lanes = lanes; s.exit = exit; s.toward = toward; s.stop = stop;
+            return s;
+        }
+
+        /** What to show */
+        public String shown() { return stop == null ? text : "Stop: " + stop; }
     }
 
     static final double OFF_ROUTE_M = 40, ARRIVED_M = 25;
@@ -248,6 +262,34 @@ public final class Route {
 
     private double bearing(int i) {
         return (Math.toDegrees(Math.atan2((lon[i + 1] - lon[i]) * Math.cos(Math.toRadians(lat[i])), lat[i + 1] - lat[i])) + 360) % 360;
+    }
+
+    /** Names the arrivals on the way */
+    public void name(List<String> stops) {
+        int k = 0;
+        for (Step s : steps.subList(0, steps.size() - 1)) if (s.arrives() && k < stops.size()) s.stop = stops.get(k++);
+    }
+
+    /** How many stops are still to come */
+    public int stopsLeft() {
+        int n = 0;
+        for (int i = step; i < steps.size(); i++) if (steps.get(i).stop != null && metersAt(steps.get(i).from) > done + ARRIVED_M) n++;
+        return n;
+    }
+
+    /** Where a new stop makes the shortest way, as the crow flies: the number of stops before it. Each place is a latitude and a longitude; from null: not known */
+    public static int position(double[] p, double[] from, List<double[]> stops, double[] to) {
+        List<double[]> all = new java.util.ArrayList<>(stops);
+        all.add(0, from != null ? from : stops.isEmpty() ? to : stops.get(0));
+        all.add(to);
+        int best = 0;
+        double least = Double.MAX_VALUE;
+        for (int i = 0; i + 1 < all.size(); i++) {
+            double[] a = all.get(i), b = all.get(i + 1);
+            double more = meters(a[0], a[1], p[0], p[1]) + meters(p[0], p[1], b[0], b[1]) - meters(a[0], a[1], b[0], b[1]);
+            if (more < least) { least = more; best = i; }
+        }
+        return best;
     }
 
     /** What to show and say next. The last step is the arrival. */

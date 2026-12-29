@@ -89,8 +89,10 @@ public final class GoogleLink {
         return Math.abs(a) <= 85 && Math.abs(b) <= 180 ? new double[]{a, b} : null;
     }
 
+    interface Opener { HttpURLConnection open(String address) throws IOException; }
+
     /** Follows a link. Not on the main thread. */
-    static GoogleLink open(String link) throws IOException {
+    static GoogleLink open(String link, Opener by) throws IOException {
         GoogleLink found = null;
         String at = link.replaceFirst("^http:", "https:");
         for (int i = 0; i < 6; i++) {
@@ -98,11 +100,9 @@ public final class GoogleLink {
             if (now != null) found = now;
             if (found != null && found.known()) return found;
             if (in(at) == null && !at.startsWith("https://consent.google.")) break; // to nobody else
-            HttpURLConnection c = (HttpURLConnection) new URL(at).openConnection();
+            HttpURLConnection c = by.open(at);
             try {
                 c.setInstanceFollowRedirects(false);
-                c.setConnectTimeout(10000);
-                c.setReadTimeout(10000);
                 String next = c.getResponseCode() / 100 == 3 ? c.getHeaderField("Location") : null;
                 if (next != null) { at = new URL(new URL(at), next).toString().replaceFirst("^http:", "https:"); continue; }
                 break; // the page itself does not help: the position in it may be that of the reader

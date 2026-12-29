@@ -68,6 +68,22 @@ final class Drives {
         return all;
     }
 
+    /** GPX 1.1 (https://www.topografix.com/gpx.asp), which other apps read. A gap of more than a minute starts a new piece */
+    static String gpx(File f) throws IOException {
+        StringBuilder out = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"Round Gauge\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n<trk>\n<name>")
+                .append(f.getName().replaceFirst("\\.csv$", "")).append("</name>\n<trkseg>\n");
+        long last = 0;
+        for (String l : Files.readAllLines(f.toPath(), StandardCharsets.UTF_8)) {
+            String[] c = l.split(",", -1);
+            if (c.length != 6 + CAR.length || !c[0].matches("\\d+")) continue; // the head, or a row that was cut
+            long ms = Long.parseLong(c[0]);
+            if (last > 0 && ms - last > 60000) out.append("</trkseg>\n<trkseg>\n");
+            last = ms;
+            out.append("<trkpt lat=\"").append(c[1]).append("\" lon=\"").append(c[2]).append("\"><time>").append(java.time.Instant.ofEpochSecond(ms / 1000)).append("</time></trkpt>\n");
+        }
+        return out.append("</trkseg>\n</trk>\n</gpx>\n").toString();
+    }
+
     static final class Summary {
         double meters, seconds, topSpeed, topRpm;             // topSpeed: m/s
         final List<double[]> points = new ArrayList<>();      // latitude, longitude, m/s, without the stops

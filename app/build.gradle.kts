@@ -23,6 +23,7 @@ android {
 
 dependencies {
     implementation(libs.maplibre)
+    implementation(libs.okhttp) // the one of MapLibre: its requests go through Internet.java
     implementation(libs.valhalla)
     implementation(libs.valhalla.config)
 }

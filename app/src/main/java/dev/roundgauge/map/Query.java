@@ -41,6 +41,7 @@ public final class Query {
     public final List<String> matches = new ArrayList<>();
     private final String plain;
     private final List<String> kinds;
+    List<String> kinds() { return kinds; }
     final boolean number; // starts with the number of a house
     public final List<String> words;
 
