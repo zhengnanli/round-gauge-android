@@ -1,6 +1,6 @@
 # Changes
 
-## Not released
+## 1.1.1 (December 28, 2026)
 
 - Each of the other routes has its own color, the same on the map, on its time and on its button. The colors differ from the roads of each theme, also for color-blind drivers.
 - The text in the panel of the trip is in the middle of its height.
