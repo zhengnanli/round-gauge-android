@@ -32,6 +32,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     static final String DEMO = "demo", KMH = "kmh", WRONG = "wrong", STOP = "stop", ROUTE = "route", GAUGE = "gauge"; // GAUGE: the drive that the demo of the gauge shows. ROUTE: a demo drive along the route on the screen
     static volatile GaugeService running;
     static volatile String linkState = "Stopped", mapState = "";
+    static volatile List<GaugeLink.Near> near = List.of(); // the gauges to choose from, while look() is on
     static volatile String demo; // null: the real position
     // For the screen
     static volatile Motion.Fix fix;
@@ -562,6 +563,10 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     void showOnGauge(boolean on) { handler.post(() -> link.send(SHOW, new byte[]{(byte) (on ? 1 : 0)})); }
 
     boolean gaugeReady() { return link.ready(); }
+    void look(boolean on) { handler.post(() -> link.look(on)); }
+    void pair(String address) { handler.post(() -> link.pair(address)); }
+    void unpair() { handler.post(link::unpair); }
+    @Override public void gaugesNear(List<GaugeLink.Near> all) { near = all; }
 
     @Override public void carSays(byte[] d) {
         if (d.length >= 7 && d[0] == 5) {

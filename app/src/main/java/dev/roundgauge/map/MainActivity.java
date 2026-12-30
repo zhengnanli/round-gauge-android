@@ -94,7 +94,11 @@ public class MainActivity extends Activity {
     private boolean overview; // all routes are on the screen until Start
     private Button begin, end;
     private boolean showsDemo; // the drive of the gauge
-    private Button demo, gaugeDemo, units, battery, homeButton, mute, north;
+    private Button demo, gaugeDemo, units, battery, homeButton, mute, north, pairing;
+    private LinearLayout gauges; // on the page "Pair a gauge"; null: another page
+    private TextView gaugesState;
+    private List<GaugeLink.Near> gaugesShown = List.of();
+    private boolean looks; // the service has been asked to
     private ImageButton here;
 
     @Override protected void onCreate(Bundle b) {
@@ -947,6 +951,8 @@ public class MainActivity extends Activity {
         text(menu, 20, INK).setText("Gauge");
         link = text(menu, 16, INK);
         mapFrom = text(menu, 14, SOFT);
+        pairing = main("", v -> { if (GaugeLink.known(this)) askUnpair(); else showGauges(); });
+        menu.addView(pairing, buttonSize());
         battery = main("Allow running while locked", v -> askBattery());
         menu.addView(battery, buttonSize());
         status = text(menu, 14, SOFT);
@@ -1068,8 +1074,53 @@ public class MainActivity extends Activity {
     private boolean menuShown; // the page is opened from the menu: old news is dropped
     private Button areaButton;
 
+    private void showGauges() {
+        openSheet("Pair a gauge");
+        text(sheet, 14, SOFT).setText("Turn the gauge on, tap it here, and then tap \"Pair\" on the gauge. If it has another phone, first open Settings, Phone on the gauge.");
+        gaugesState = text(sheet, 16, INK);
+        gauges = column();
+        sheet.addView(gauges);
+        gaugesShown = null;
+        if (GaugeService.running == null) start(null);
+        refresh();
+    }
+
+    /** Looks for gauges only while the page is open */
+    private void refreshGauges() {
+        final GaugeService s = GaugeService.running;
+        final boolean open = gauges != null && sheetBox.getVisibility() == View.VISIBLE;
+        if (s != null && (open || looks)) { s.look(open); looks = open; }
+        if (!open) { gauges = null; return; }
+        if (s != null && s.gaugeReady()) {
+            sheetBox.setVisibility(View.GONE);
+            Toast.makeText(this, "The gauge is connected", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final long now = SystemClock.elapsedRealtime();
+        final List<GaugeLink.Near> all = new ArrayList<>(GaugeService.near);
+        all.removeIf(g -> now - g.seen() > 10000);
+        set(gaugesState, !all.isEmpty() || !GaugeService.linkState.equals("No gauge is paired") ? GaugeService.linkState : "Looking for gauges");
+        if (all.equals(gaugesShown)) return;
+        gaugesShown = all;
+        gauges.removeAllViews();
+        for (GaugeLink.Near g : all)
+            gauges.addView(main(g.name() + (g.rssi() > -60 ? ", very near" : g.rssi() > -80 ? ", near" : ", farther away"), v -> { if (GaugeService.running != null) GaugeService.running.pair(g.address()); }), buttonSize());
+    }
+
+    private void askUnpair() {
+        final boolean there = GaugeService.running != null && GaugeService.running.gaugeReady();
+        new android.app.AlertDialog.Builder(this).setTitle("Unpair the gauge?")
+                .setMessage(there ? "The gauge forgets this phone too." : "The gauge is not connected and does not hear of it. To remove this phone there too, open Settings, Phone on the gauge.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Unpair", (d, w) -> {
+                    if (GaugeService.running != null) GaugeService.running.unpair();
+                    else GaugeService.settings(this).edit().putString("gauge", "").putBoolean("gaugePaired", false).apply();
+                    refresh();
+                }).show();
+    }
+
     private void openSheet(String title) {
         areaState = null;
+        gauges = null;
         menuBox.setVisibility(View.GONE);
         sheet.removeAllViews();
         text(sheet, 20, INK).setText(title);
@@ -1483,7 +1534,9 @@ public class MainActivity extends Activity {
             speed.setBackground(sign(fast == 1 ? 0xFFD32F3A : 0xFFFFFFFF));
             speed.setTextColor(fast == 1 ? 0xFFFFFFFF : 0xFF000000);
         }
+        refreshGauges();
         if (menuBox.getVisibility() != View.VISIBLE) return;
+        set(pairing, GaugeLink.known(this) ? "Unpair the gauge" : "Pair a gauge");
         boolean free = getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
         show(battery, !free);
         set(status, free ? "Runs while the phone is locked" : "Now the phone stops the app when it is locked, and the gauge freezes");
@@ -1840,7 +1893,7 @@ public class MainActivity extends Activity {
         Choreographer.getInstance().removeFrameCallback(frame);
         Choreographer.getInstance().postFrameCallback(frame);
     }
-    @Override protected void onPause() { super.onPause(); showing = false; GaugeService.visible = false; Choreographer.getInstance().removeFrameCallback(frame); view.onPause(); }
+    @Override protected void onPause() { super.onPause(); showing = false; GaugeService.visible = false; if (looks && GaugeService.running != null) GaugeService.running.look(looks = false); Choreographer.getInstance().removeFrameCallback(frame); view.onPause(); }
     @Override protected void onStop() { super.onStop(); view.onStop(); }
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); view.onSaveInstanceState(b); }
     @Override public void onLowMemory() { super.onLowMemory(); view.onLowMemory(); }

@@ -1,5 +1,9 @@
 # Changes
 
+## Not released
+
+- "Pair a gauge" and "Unpair the gauge" in the menu. The app connects only to its own gauge. A gauge with a version after 1.1.0 asks before it takes the phone, and forgets it when you unpair. After the update, the app takes the first gauge that it finds, and such a gauge asks once.
+
 ## 1.1.2 (December 29, 2026)
 
 - The map moves at the full rate of the screen, up to 120 pictures a second, while a finger moves or zooms it. Else it stays at 60 to save the battery.
