@@ -6,7 +6,7 @@ import java.util.Map;
 
 /** How the map looks: the colors of a theme, in the style language of MapLibre. */
 final class MapStyle {
-    static final String CAR = "car", ROUTE = "route", AFTER = "route-after", DRIVEN = "route-driven", OTHERS = "others", TIMES = "times", GOAL = "goal", HOME = "home", PLACES = "places-", MARKS = "marks", NET = "net";
+    static final String CAR = "car", ROUTE = "route", AFTER = "route-after", DRIVEN = "route-driven", OTHERS = "others", TIMES = "times", TRACK = "track", GOAL = "goal", HOME = "home", PLACES = "places-", MARKS = "marks", NET = "net";
     static final int NET_ZOOM = 7;
     private static final String NAME = "['coalesce',['get','name_en'],['get','name:latin'],['get','name']]";
     static final int WIDE = 11; // from this zoom to 14 the markers come from places.db
@@ -26,7 +26,7 @@ final class MapStyle {
                     .append("','attribution':'© OpenMapTiles © OpenStreetMap contributors'},");
         // For places without a map file: hidden until such a place is on the screen (showOnline() in MainActivity)
         if (online) sources.append("'mnet':{'type':'vector','url':'https://tiles.openfreemap.org/planet'},");
-        for (String s : new String[]{ROUTE, AFTER, DRIVEN, OTHERS, TIMES, GOAL, HOME, CAR, MARKS})
+        for (String s : new String[]{TRACK, ROUTE, AFTER, DRIVEN, OTHERS, TIMES, GOAL, HOME, CAR, MARKS})
             sources.append("'").append(s).append("':{'type':'geojson','data':{'type':'FeatureCollection','features':[]}},");
         sources.setLength(sources.length() - 1);
         MapStyle s = new MapStyle(maps, t, online);
@@ -64,6 +64,8 @@ final class MapStyle {
         map("houses", "building", "fill-extrusion", 14, null, "", "'fill-extrusion-color':['interpolate',['linear'],['coalesce',['get','render_height'],5],0,'" + t.houses[0] + "',40,'" + t.houses[1] + "',150,'" + t.houses[2] + "'],"
                 + "'fill-extrusion-height':['coalesce',['get','render_height'],5],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':0.75");
         String route = "['interpolate',['exponential',1.5],['zoom'],8,%s,16,%s,19,%s]", round = "'line-cap':'round','line-join':'round'";
+        own("track-rim", TRACK, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 6, 12, 26));
+        own("track-line", TRACK, "line", round, "'line-color':'" + t.others[0] + "','line-width':" + String.format(route, 4, 9, 21));
         own("others-rim", OTHERS, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 5, 10, 21));
         own("others-line", OTHERS, "line", round, "'line-color':['to-color',['get','color']],'line-width':" + String.format(route, 3, 7, 16));
         own("driven-rim", DRIVEN, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 6, 12, 26));

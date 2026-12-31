@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     private static CameraPosition kept;
     private static boolean keptFollow;
     private static Places.Place keptPlace;
+    private static Track keptTrack;
     private static boolean keptMaps; // the page "Offline maps" was open
     private Places places;
     private MapView view;
@@ -76,16 +77,17 @@ public class MainActivity extends Activity {
     private Route drawn;
     private double drawnDone = -1;
     private Places.Place chosen;
+    private Track track; // the way in a file of another app
     private int demoWrong; // how often it leaves the route
     private int demoKmh; // the speed of a demo drive on the route, 0: of a car
     private String wantDemo;
 
     private FrameLayout page;
     private EditText search;
-    private LinearLayout results, turnBar, tripBar, card, menu;
+    private LinearLayout results, turnBar, tripBar, card, trackCard, menu;
     private ScrollView resultsScroll;
     private TurnView arrow;
-    private TextView distance, instruction, then, trip, speed, cardName, cardDetail, status, link, mapFrom, note;
+    private TextView distance, instruction, then, trip, speed, cardName, cardDetail, trackName, trackDetail, status, link, mapFrom, note;
     private TextView limitSign, exit;
     private LaneView lanes;
     private Button carButton;
@@ -166,6 +168,8 @@ public class MainActivity extends Activity {
         else {
             chosen = keptPlace;
             keptPlace = null;
+            track = keptTrack;
+            keptTrack = null;
             describe();
             if (keptMaps) showMaps();
             keptMaps = false;
@@ -227,6 +231,7 @@ public class MainActivity extends Activity {
             showHome();
             showGoal();
             if (chosen != null && !restored) choose(chosen); // from a link
+            if (track != null) showTrack(!restored);
             linkZoom = 15.5;
         });
         map.addOnCameraMoveStartedListener(why -> { if (why == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) { if (follow) followedAt = SystemClock.elapsedRealtime(); setFollow(false); } });
@@ -945,6 +950,20 @@ public class MainActivity extends Activity {
         card.setVisibility(View.GONE);
         bottom.addView(card, new LinearLayout.LayoutParams(gap));
 
+        // The way in a file of another app
+        trackCard = row();
+        trackCard.setPadding(dp(18), dp(12), dp(18), dp(12));
+        trackCard.setBackground(shape(PANEL, 26));
+        trackCard.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout about = column();
+        trackName = text(about, 21, INK);
+        trackName.setTypeface(Typeface.DEFAULT_BOLD);
+        trackDetail = text(about, 15, SOFT);
+        trackCard.addView(about, new LinearLayout.LayoutParams(0, -2, 1));
+        trackCard.addView(chip("\u2715", v -> { track = null; showTrack(false); }));
+        trackCard.setVisibility(View.GONE);
+        bottom.addView(trackCard, new LinearLayout.LayoutParams(gap));
+
         // Gauge and settings
         menu = column();
         menu.setPadding(dp(18), dp(12), dp(18), dp(14));
@@ -1367,6 +1386,7 @@ public class MainActivity extends Activity {
     private void again() {
         if (map != null) { kept = map.getCameraPosition(); keptFollow = follow; }
         keptPlace = chosen;
+        keptTrack = track;
         keptMaps = sheetBox.getVisibility() == View.VISIBLE && areaState != null;
         recreate();
     }
@@ -1485,6 +1505,7 @@ public class MainActivity extends Activity {
         if (adding) show(turnBar, false);
         show(searchBar, r == null && !offered || adding);
         show(card, r == null && !offered && chosen != null);
+        show(trackCard, r == null && !offered && chosen == null && track != null);
         show(loadMap, missing && !styleOnline && !offered && chosen == null && Internet.rule(this).equals(Internet.ASK));
         // One thing at a time: the search, or the menu, or a place, or the way
         boolean finding = (r == null || adding) && (search.hasFocus() || resultsScroll.getVisibility() == View.VISIBLE);
@@ -1773,7 +1794,7 @@ public class MainActivity extends Activity {
     // Life
 
     /**
-     * geo:latitude,longitude?q=name from other apps. For tests: adb shell am start -n dev.roundgauge.map/.MainActivity
+     * geo:latitude,longitude?q=name or a GPX file from other apps. For tests: adb shell am start -n dev.roundgauge.map/.MainActivity
      * --es demo san_francisco (or route, with --ei kmh 400 at this speed, with --ei wrong 4 it leaves the route four times, or "off": the real position), and with a geo: address --ez go true to start the navigation
      */
     @Override protected void onNewIntent(Intent i) {
@@ -1786,6 +1807,7 @@ public class MainActivity extends Activity {
         String google = GoogleLink.in(Intent.ACTION_SEND.equals(i.getAction()) ? i.getStringExtra(Intent.EXTRA_TEXT) : u == null ? null : u.toString());
         if (google != null) { openGoogle(google); return; }
         if (Intent.ACTION_SEND.equals(i.getAction())) { Toast.makeText(this, "There is no link of Google Maps in this text", Toast.LENGTH_LONG).show(); return; }
+        if (u != null && "content".equals(u.getScheme())) { openTrack(u); return; }
         if (u == null || !"geo".equals(u.getScheme())) return;
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("(-?[0-9.]+),(-?[0-9.]+)(?:\\(([^)]*)\\))?").matcher(Uri.decode(u.getSchemeSpecificPart()));
         Places.Place p = null;
@@ -1796,6 +1818,51 @@ public class MainActivity extends Activity {
         linkZoom = z.find() ? Math.min(19, Integer.parseInt(z.group(1))) : 15.5;
         if (i.getBooleanExtra("go", false)) go(p); else choose(p);
         if (style != null) linkZoom = 15.5; // else the map shows it when it is ready
+    }
+
+    /** The way in a GPX file of another app */
+    private void openTrack(Uri u) {
+        new Thread(() -> {
+            Track read = null;
+            String why = "";
+            try (java.io.InputStream in = getContentResolver().openInputStream(u)) { read = Track.read(in); } catch (IOException | SecurityException e) { android.util.Log.w("RoundGauge", "track", e); why = e.getMessage(); }
+            final Track t = read;
+            final String problem = why;
+            handler.post(() -> {
+                if (isDestroyed()) return;
+                if (t == null) { Toast.makeText(this, problem, Toast.LENGTH_LONG).show(); return; }
+                choose(null);
+                menuBox.setVisibility(View.GONE);
+                sheetBox.setVisibility(View.GONE);
+                track = t;
+                showTrack(true);
+            });
+        }, "track").start();
+    }
+
+    /** whole: with all of it on the screen */
+    private void showTrack(boolean whole) {
+        if (track != null) {
+            trackName.setText(track.name.isEmpty() ? "Shared route" : track.name);
+            trackDetail.setText(Route.distance(track.meters, GaugeService.miles(this)) + (track.seconds > 0 ? "  \u00b7  " + Math.max(1, Math.round(track.seconds / 60)) + " min" : ""));
+        }
+        refresh();
+        if (style == null) return; // the map shows it when it is ready
+        StringBuilder s = new StringBuilder();
+        LatLngBounds.Builder all = new LatLngBounds.Builder();
+        if (track != null) for (List<double[]> piece : track.pieces) {
+            s.append(s.length() == 0 ? "[" : ",[");
+            for (int i = 0; i < piece.size(); i++) {
+                double[] p = piece.get(i);
+                s.append(i == 0 ? "[" : ",[").append(p[1]).append(',').append(p[0]).append(']');
+                all.include(new LatLng(p[0], p[1]));
+            }
+            s.append(']');
+        }
+        put(MapStyle.TRACK, track == null ? null : "{\"type\":\"MultiLineString\",\"coordinates\":[" + s + "]}", "");
+        if (track == null || !whole) return;
+        setFollow(false);
+        map.animateCamera(CameraUpdateFactory.newLatLngBounds(all.build(), 0, 0, wide() ? leftInset + dp(panelWidth() + 40) : dp(40), wide() ? dp(40) : dp(160), wide() ? dp(90) : dp(40), wide() ? dp(40) : dp(200)), 700);
     }
 
     private void openGoogle(String link) {

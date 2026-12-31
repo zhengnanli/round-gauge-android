@@ -21,7 +21,7 @@ sends the position over Bluetooth, so that the gauge can draw its own map.
 
 ## What it does
 
-- **Search** for places, streets and addresses, or tap a sign or hold a point on the map. Links to places from other apps open here too.
+- **Search** for places, streets and addresses, or tap a sign or hold a point on the map. Links to places from other apps open here too, and so do routes as GPX files.
 - **Quick search:** Home, my car, banks, gas, food and more, below the search. An empty search shows the saved and the last places; hold one to remove it.
 - **Saved places:** the star on the card of a place, with a name of your choice.
 - **Search on the internet:** a button below the results, for places that are not on the phone. Nothing is sent before you tap it.
@@ -129,6 +129,7 @@ The route server is free, and allows 10 questions a minute for all users of an a
 | `GaugeService.java`, `GaugeLink.java`, `Tiles.java`, `TileEncoder.java` | Position, navigation, and the connection to the gauge |
 | `Internet.java`, `WebSearch.java` | The permission for the internet, the list of what was sent, and the search there |
 | `Router.java`, `LongWay.java`, `Route.java`, `Voice.java` | Routes and announcements |
+| `Track.java` | GPX files from other apps |
 | `Places.java`, `Area.java`, `PmTiles.java`, `MbTiles.java`, `Shortbread.java`, `MapFiles.java` | Search, downloads and map files |
 | `test/` | Tests that need no phone: `tools/test.sh` |
 
