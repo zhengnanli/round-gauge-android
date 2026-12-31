@@ -27,8 +27,10 @@ import java.io.IOException;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONArray;
@@ -144,12 +146,10 @@ public class MainActivity extends Activity {
         int dark = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
         getWindow().getInsetsController().setSystemBarsAppearance(theme.light ? dark : 0, dark);
         page.setOnApplyWindowInsetsListener((v, w) -> {
-            Insets bars = w.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            // On its side: the camera is at one end and the buttons of the system come back at the other. Keep clear of both, whichever way round
-            if (wide()) {
-                Insets back = w.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars());
-                bars = Insets.of(Math.max(bars.left, back.left), bars.top, Math.max(bars.right, back.right), bars.bottom);
-            }
+            // On its side the whole width is used: a panel at the height of the camera makes room for it alone, see clearHoles().
+            // The bars of the system are hidden. After a swipe from the edge they lie over the panels for a moment
+            Insets bars = w.getInsets(WindowInsets.Type.systemBars() | (wide() ? 0 : WindowInsets.Type.displayCutout()));
+            holes = !wide() || w.getDisplayCutout() == null ? List.of() : w.getDisplayCutout().getBoundingRects();
             leftInset = bars.left;
             keyboard = w.getInsets(WindowInsets.Type.ime()).bottom;
             if (resultsScroll != null) resultsScroll.requestLayout();
@@ -165,6 +165,7 @@ public class MainActivity extends Activity {
         view.addOnDidFinishRenderingFrameListener((whole, stats) -> pictures++);
         view.getMapAsync(this::mapReady);
         if (b == null) onNewIntent(getIntent());
+        page.getViewTreeObserver().addOnGlobalLayoutListener(this::clearHoles);
         else {
             chosen = keptPlace;
             keptPlace = null;
@@ -1103,6 +1104,7 @@ public class MainActivity extends Activity {
         if (GaugeService.running == null) start(null);
         refresh();
     }
+        aside.remove(turnBar);
 
     /** Looks for gauges only while the page is open */
     private void refreshGauges() {
@@ -1111,6 +1113,31 @@ public class MainActivity extends Activity {
         if (s != null && (open || looks)) { s.look(open); looks = open; }
         if (!open) { gauges = null; return; }
         if (s != null && s.gaugeReady()) {
+    private List<Rect> holes = List.of(); // of the cameras in the screen, while the phone lies on its side
+    private final Map<View, int[]> aside = new HashMap<>(); // what clearHoles() has added to the padding of a view, left and right
+
+    /** A panel beside a camera hole keeps its place, and what is in it moves aside. All others use the screen up to the edge */
+    private void clearHoles() {
+        List<View> all = new ArrayList<>(List.of(turnBar, menuBox, sheetBox, buttons, signs));
+        for (LinearLayout l : List.of(searchBar, bottomPanels)) for (int i = 0; i < l.getChildCount(); i++) all.add(l.getChildAt(i));
+        for (View v : all) {
+            if (!v.isShown() || v.getHeight() == 0) continue;
+            int[] at = new int[2], from = new int[2], had = aside.getOrDefault(v, new int[2]);
+            v.getLocationInWindow(at);
+            page.getLocationInWindow(from);
+            int x = at[0] - from[0], y = at[1] - from[1], gap = dp(6), left = 0, right = 0;
+            int first = x + v.getPaddingLeft() - had[0], last = x + v.getWidth() - v.getPaddingRight() + had[1]; // of its contents, without a hole
+            for (Rect h : holes) {
+                if (h.bottom + gap < y || h.top - gap > y + v.getHeight()) continue;
+                if (h.centerX() < page.getWidth() / 2) left = Math.max(left, h.right + gap - first);
+                else right = Math.max(right, last - h.left + gap);
+            }
+            if (left == had[0] && right == had[1]) continue;
+            v.setPadding(v.getPaddingLeft() - had[0] + left, v.getPaddingTop(), v.getPaddingRight() - had[1] + right, v.getPaddingBottom());
+            aside.put(v, new int[]{left, right});
+        }
+    }
+
             sheetBox.setVisibility(View.GONE);
             Toast.makeText(this, "The gauge is connected", Toast.LENGTH_LONG).show();
             return;
