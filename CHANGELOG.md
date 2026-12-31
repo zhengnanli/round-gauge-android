@@ -4,6 +4,8 @@
 
 - After a missed exit of a highway the new route comes in about half the time. The app asks the roads on the phone which one the car is on. Before, it waited until the car was more than 40 m from the route. The new route begins on that road.
 - When you miss the next turn, too, the app looks for another route after 3 seconds and not after 8. With the route server it stays at 8.
+- The menu has groups of short lines, and each line shows its present value. "Set my home" and "Forget my home" are now "My home", and "On the map" is "Your car".
+- Each page of the menu has an arrow back to the menu. "Back" of the phone does the same. Before, it closed the app.
 
 ## 1.3.0 (December 31, 2026)
 

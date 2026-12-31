@@ -66,6 +66,8 @@ final class Theme {
         onAccent = bright(accent) > 0.35 ? 0xFF000000 : 0xFFFFFFFF;
     }
 
+    static int between(int a, int b) { return ((a >> 1) & 0x7F7F7F7F) + ((b >> 1) & 0x7F7F7F7F) | 0xFF000000; }
+
     /** 0 to 1, as the eye sees it */
     static double bright(int color) {
         double all = 0;

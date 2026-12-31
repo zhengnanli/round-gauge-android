@@ -1,6 +1,7 @@
 package dev.roundgauge.map;
 
 import android.content.res.Configuration;
+import android.content.res.TypedArray;
 import android.view.ViewGroup;
 import android.graphics.Paint;
 import android.graphics.drawable.BitmapDrawable;
@@ -92,7 +93,7 @@ public class MainActivity extends Activity {
     private TextView replayTime;
     private ScrollView resultsScroll;
     private TurnView arrow;
-    private TextView distance, instruction, then, trip, speed, cardName, cardDetail, trackName, trackDetail, status, link, mapFrom, note;
+    private TextView distance, instruction, then, trip, speed, cardName, cardDetail, trackName, trackDetail, note;
     private TextView limitSign, exit;
     private LaneView lanes;
     private Button carButton;
@@ -101,7 +102,8 @@ public class MainActivity extends Activity {
     private boolean overview; // all routes are on the screen until Start
     private Button begin, end;
     private boolean showsDemo; // the drive of the gauge
-    private Button demo, gaugeDemo, units, battery, homeButton, mute, north, pairing;
+    private Button homeButton, mute, north;
+    private Line link, mapFrom, pairing, battery, gaugeDemo, music, themeName, carKind, units, homeState, maps, internet, demo; // of the menu
     private LinearLayout gauges; // on the page "Pair a gauge"; null: another page
     private TextView gaugesState;
     private List<GaugeLink.Near> gaugesShown = List.of();
@@ -260,8 +262,7 @@ public class MainActivity extends Activity {
         });
         map.addOnMapClickListener(p -> {
             hideKeyboard();
-            menuBox.setVisibility(View.GONE);
-            sheetBox.setVisibility(View.GONE);
+            closeMenu();
             if (style == null) return false;
             PointF s = map.getProjection().toScreenLocation(p);
             float r = dp(16);
@@ -380,8 +381,7 @@ public class MainActivity extends Activity {
 
     private void showHome() {
         double[] h = GaugeService.home(this);
-        changeHome.setText(Double.isNaN(h[0]) ? "Set my home" : "Change my home");
-        show(forgetHome, !Double.isNaN(h[0]));
+        set(homeState.value, Double.isNaN(h[0]) ? "Not set" : "Set");
         homeButton.setVisibility(Double.isNaN(h[0]) ? View.GONE : View.VISIBLE);
         if (style != null) put(MapStyle.HOME, Double.isNaN(h[0]) ? null : point(h[0], h[1]), "");
     }
@@ -718,7 +718,7 @@ public class MainActivity extends Activity {
         bar.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
         bar.addView(closeSearch = round("\u2715", v -> { search.setText(""); hideKeyboard(); seekHome(false); adding = false; refresh(); }), new LinearLayout.LayoutParams(dp(44), dp(48)));
         closeSearch.setVisibility(View.GONE);
-        bar.addView(round("\u2630", v -> { hideKeyboard(); boolean open = menuBox.getVisibility() == View.VISIBLE || sheetBox.getVisibility() == View.VISIBLE; sheetBox.setVisibility(View.GONE); menuBox.setVisibility(open ? View.GONE : View.VISIBLE); }), new LinearLayout.LayoutParams(dp(48), dp(48)));
+        bar.addView(round("\u2630", v -> { hideKeyboard(); if (opened()) closeMenu(); else openMenu(); }), new LinearLayout.LayoutParams(dp(48), dp(48)));
         bar.setBackground(shape(PANEL, 26));
         top.addView(bar);
         LinearLayout quick = row();
@@ -997,51 +997,37 @@ public class MainActivity extends Activity {
         replayBar.setVisibility(View.GONE);
         bottom.addView(replayBar, new LinearLayout.LayoutParams(gap));
 
-        // Gauge and settings
+        // Gauge and settings: groups of lines, in the order of the iPhone app
         menu = column();
-        menu.setPadding(dp(18), dp(12), dp(18), dp(14));
-        text(menu, 20, INK).setText("Gauge");
-        link = text(menu, 16, INK);
-        mapFrom = text(menu, 14, SOFT);
-        pairing = main("", v -> { if (GaugeLink.known(this)) askUnpair(); else showGauges(); });
-        menu.addView(pairing, buttonSize());
-        battery = main("Allow running while locked", v -> askBattery());
-        menu.addView(battery, buttonSize());
-        status = text(menu, 14, SOFT);
-        units = main("", v -> { settings().edit().putBoolean("miles", !GaugeService.miles(this)).apply(); if (GaugeService.running != null) GaugeService.running.sendUnits(); refresh(); });
-        menu.addView(units, buttonSize());
-        demo = main("", v -> { if (GaugeService.demo != null) start(null); else start(GaugeService.route != null ? GaugeService.ROUTE : DEMO_ROUTE); menuBox.setVisibility(View.GONE); setFollow(true); });
-        menu.addView(demo, buttonSize());
-        gaugeDemo = main("", v -> { if (GaugeService.running != null) GaugeService.running.showOnGauge(!GaugeService.gaugeShows()); menuBox.setVisibility(View.GONE); });
-        menu.addView(gaugeDemo, buttonSize());
-        menu.addView(main("Drives", v -> showDrives()), buttonSize());
-        menu.addView(main("Music and calls on the gauge", v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))), buttonSize());
-        menu.addView(main("Internet and privacy", v -> showInternet()), buttonSize());
-        menu.addView(main("Offline maps", v -> { menuShown = true; showMaps(); }), buttonSize());
-        menu.addView(main("Theme: " + theme.name, v -> showThemes()), buttonSize());
-        Button car = main(carName(), null);
-        car.setOnClickListener(v -> {
+        menu.setPadding(dp(14), dp(4), dp(14), dp(14));
+        LinearLayout g = group("Gauge");
+        link = line(g, "Connection", "", null);
+        mapFrom = line(g, "Map", "", null);
+        gaugeDemo = line(g, "Demo on the gauge", "", v -> { if (GaugeService.running != null) GaugeService.running.showOnGauge(!GaugeService.gaugeShows()); closeMenu(); });
+        music = line(g, "Music and calls", PAGE, v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        pairing = line(g, "", PAGE, v -> { if (GaugeLink.known(this)) askUnpair(); else showGauges(); });
+        battery = line(g, "Allow running while locked", PAGE, v -> askBattery());
+        g = group("On the map and the gauge");
+        themeName = line(g, "Theme", PAGE, v -> showThemes());
+        carKind = line(g, "Your car", SWITCH, v -> {
             settings().edit().putBoolean("mustang", !mustang()).apply();
-            car.setText(carName());
             if (GaugeService.running != null) GaugeService.running.sendCar();
             carView.setImageBitmap(carMark());
             if (style != null) style.addImage("driver", carMark());
+            refresh();
         });
-        menu.addView(car, buttonSize());
-        menu.addView(main("Open Google Maps links here", v -> startActivity(new Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + getPackageName())))), buttonSize());
-        menu.addView(changeHome = main("", v -> {
-            show(menuBox, false);
-            choose(null);
-            seekHome(true);
-            search.setText("");
-            search.requestFocus();
-            getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(search, 0);
-        }), buttonSize());
-        menu.addView(forgetHome = main("Forget my home", v -> setHome(null)), buttonSize());
-        menu.addView(main("Stop and close", v -> { stopService(new Intent(this, GaugeService.class)); finishAndRemoveTask(); }), buttonSize());
-        text(menu, 12, SOFT).setText("\u24d8  Map data \u00a9 OpenStreetMap contributors, \u00a9 OpenMapTiles, Natural Earth. More places for the search: Overture Maps Foundation. Drawn with MapLibre. Your position goes to the gauge. "
-                + "What goes to the internet, and when, is on the page \"Internet and privacy\". "
-                + "Report a fault in the map: openstreetmap.org/fixthemap");
+        units = line(g, "Units", SWITCH, v -> { settings().edit().putBoolean("miles", !GaugeService.miles(this)).apply(); if (GaugeService.running != null) GaugeService.running.sendUnits(); refresh(); });
+        homeState = line(g, "My home", PAGE, v -> askHome());
+        g = group("Maps and internet");
+        maps = line(g, "Offline maps", PAGE, v -> { menuShown = true; showMaps(); });
+        internet = line(g, "Internet and privacy", PAGE, v -> showInternet());
+        line(g, "Open Google Maps links here", PAGE, v -> startActivity(new Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + getPackageName()))));
+        g = group("Drives");
+        line(g, "Drives", PAGE, v -> showDrives());
+        demo = line(g, "Demo drive", "", v -> { if (GaugeService.demo != null) start(null); else start(GaugeService.route != null ? GaugeService.ROUTE : DEMO_ROUTE); closeMenu(); setFollow(true); });
+        g = group("App");
+        set(line(g, "About the map", PAGE, v -> showAbout()).value, "\u00a9 OpenStreetMap");
+        line(g, "Stop and close", "", v -> { stopService(new Intent(this, GaugeService.class)); finishAndRemoveTask(); });
         menuBox = new ScrollView(this);
         menuBox.addView(menu);
         menuBox.setBackground(shape(PANEL, 26));
@@ -1057,9 +1043,92 @@ public class MainActivity extends Activity {
         arrange();
     }
 
+    /** A line of the menu. The value is on the right */
+    private record Line(View row, TextView name, TextView value) { }
+
+    private LinearLayout group(String name) {
+        TextView t = text(menu, 13, SOFT);
+        t.setPadding(dp(14), dp(12), 0, dp(4));
+        t.setText(name);
+        LinearLayout g = column();
+        g.setBackground(shape(CHIP, 16));
+        g.setClipToOutline(true);
+        GradientDrawable between = new GradientDrawable();
+        between.setColor(PANEL);
+        between.setSize(0, dp(1));
+        g.setDividerDrawable(between);
+        g.setDividerPadding(dp(14));
+        g.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
+        menu.addView(g);
+        return g;
+    }
+
+    private static final String PAGE = "\u203a", SWITCH = "\u21c4"; // what a tap does: it opens a page, or takes the other value
+
+    /** l null: the line only tells something */
+    private Line line(LinearLayout group, String name, String mark, View.OnClickListener l) {
+        LinearLayout r = row();
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(dp(44));
+        r.setPadding(dp(14), dp(4), dp(14), dp(4));
+        final int half = Theme.between(SOFT, INK); // SOFT is made for the panel, and too pale on a line of a light theme
+        TextView n = text(r, 16, INK), v = text(r, 15, half);
+        n.setText(name);
+        v.setGravity(Gravity.END);
+        v.setPadding(dp(12), 0, 0, 0);
+        v.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        if (!mark.isEmpty()) { TextView t = text(r, mark.equals(PAGE) ? 18 : 14, half); t.setText(mark); t.setPadding(dp(8), 0, 0, dp(2)); t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); }
+        if (l != null) {
+            TypedArray touch = obtainStyledAttributes(new int[]{android.R.attr.selectableItemBackground});
+            r.setBackground(touch.getDrawable(0));
+            touch.recycle();
+            r.setOnClickListener(l);
+        }
+        group.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        return new Line(r, n, v);
+    }
+
+    private boolean opened() { return menuBox.getVisibility() == View.VISIBLE || sheetBox.getVisibility() == View.VISIBLE; }
+    private void openMenu() { show(sheetBox, false); show(menuBox, true); refresh(); }
+    private void closeMenu() { show(menuBox, false); show(sheetBox, false); }
+
+    private Runnable up = this::openMenu; // where "\u2039" on a page leads
+    private boolean backs;
+    private final android.window.OnBackInvokedCallback back = this::goBack;
+    private void goBack() { if (sheetBox.getVisibility() == View.VISIBLE) up.run(); else closeMenu(); }
+
+    /** Back closes the menu or its page first, and not the app */
+    private void watchBack(boolean yes) {
+        if (yes == backs) return;
+        backs = yes;
+        if (yes) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, back);
+        else getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(back);
+    }
+
+    private void askHome() {
+        if (Double.isNaN(GaugeService.home(this)[0])) { findHome(); return; }
+        new android.app.AlertDialog.Builder(this).setTitle("My home").setMessage("The phone and the gauge show it.")
+                .setNeutralButton("Forget it", (d, w) -> setHome(null)).setNegativeButton("Cancel", null).setPositiveButton("Change it", (d, w) -> findHome()).show();
+    }
+
+    private void findHome() {
+        closeMenu();
+        choose(null);
+        seekHome(true);
+        search.setText("");
+        search.requestFocus();
+        getSystemService(InputMethodManager.class).showSoftInput(search, 0);
+    }
+
+    private void showAbout() {
+        openSheet("About the map");
+        for (String t : new String[]{"Map data \u00a9 OpenStreetMap contributors, \u00a9 OpenMapTiles, Natural Earth. More places for the search: Overture Maps Foundation. Drawn with MapLibre.",
+                "Your position goes to the gauge. What goes to the internet, and when, is on the page \"Internet and privacy\".", "Report a fault in the map: openstreetmap.org/fixthemap"}) text(sheet, 15, INK).setText(t);
+    }
+
     private Button center, more;
     private int leftInset, keyboard;
-    private Button directions, asHome, changeHome, forgetHome, closeSearch;
+    private Button directions, asHome, closeSearch;
 
     /** Only while there is something to clear or to close */
     private void showClose() { show(closeSearch, search.length() > 0 || search.hasFocus() || adding || asHome.getVisibility() == View.VISIBLE); }
@@ -1199,15 +1268,24 @@ public class MainActivity extends Activity {
     private void openSheet(String title) {
         areaState = null;
         gauges = null;
+        up = this::openMenu;
         menuBox.setVisibility(View.GONE);
         sheet.removeAllViews();
-        text(sheet, 20, INK).setText(title);
+        LinearLayout head = row();
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        Button out = round("\u2039", v -> up.run());
+        out.setTextSize(28);
+        out.setContentDescription("Back");
+        head.addView(out, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        text(head, 20, INK).setText(title);
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1, -2);
+        place.leftMargin = -dp(14); // the arrow is at the edge of the text below
+        sheet.addView(head, place);
         sheetBox.scrollTo(0, 0);
         sheetBox.setVisibility(View.VISIBLE);
     }
 
     private boolean mustang() { return GaugeService.mustang(this); }
-    private String carName() { return mustang() ? "On the map: Mustang" : "On the map: arrow"; }
 
     private void showThemes() {
         openSheet("Theme");
@@ -1345,6 +1423,7 @@ public class MainActivity extends Activity {
 
     private void showStates() {
         openSheet("Download a state");
+        up = this::showMaps;
         text(sheet, 13, SOFT).setText("The phone converts the file, and needs twice its size for the moment. Keep the app open. Source: download.geofabrik.de");
         for (Area.State s : Area.STATES) {
             Button b = plain(s.name + "  \u00b7  " + s.megabytes + " MB", v -> {
@@ -1582,7 +1661,8 @@ public class MainActivity extends Activity {
         show(loadMap, missing && !styleOnline && !offered && chosen == null && Internet.rule(this).equals(Internet.ASK));
         // One thing at a time: the search, or the menu, or a place, or the way
         boolean finding = (r == null || adding) && (search.hasFocus() || resultsScroll.getVisibility() == View.VISIBLE);
-        boolean opened = menuBox.getVisibility() == View.VISIBLE || sheetBox.getVisibility() == View.VISIBLE;
+        boolean opened = opened();
+        watchBack(opened);
         show(bottomPanels, !finding && !(wide() && opened));
         show(quickRow, !(wide() && (finding || opened || chosen != null)));
         show(speed, r != null && !preview || f != null && f.speed > 1);
@@ -1629,17 +1709,23 @@ public class MainActivity extends Activity {
         }
         refreshGauges();
         if (menuBox.getVisibility() != View.VISIBLE) return;
-        set(pairing, GaugeLink.known(this) ? "Unpair the gauge" : "Pair a gauge");
-        boolean free = getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
-        show(battery, !free);
-        set(status, free ? "Runs while the phone is locked" : "Now the phone stops the app when it is locked, and the gauge freezes");
-        set(link, GaugeService.linkState);
-        set(mapFrom, GaugeService.mapState);
-        set(units, miles ? "Units: miles" : "Units: kilometers");
-        show(demo, !shows);
-        set(demo, GaugeService.demo != null ? "Stop the demo drive" : r != null ? "Demo drive on this route" : "Demo drive in San Francisco");
-        show(gaugeDemo, GaugeService.running != null && GaugeService.running.gaugeReady());
-        set(gaugeDemo, GaugeService.gaugeShows() ? "Stop the demo on the gauge" : "Demo on the gauge");
+        set(link.value, GaugeService.linkState);
+        show(mapFrom.row, !GaugeService.mapState.isEmpty());
+        set(mapFrom.value, GaugeService.mapState);
+        show(gaugeDemo.row, s != null && s.gaugeReady());
+        set(gaugeDemo.value, GaugeService.gaugeShows() ? "Stop" : "Start");
+        set(music.value, getSystemService(android.app.NotificationManager.class).isNotificationListenerAccessGranted(new android.content.ComponentName(this, PhoneNotes.class)) ? "On" : "Off");
+        set(pairing.name, GaugeLink.known(this) ? "Unpair the gauge" : "Pair a gauge");
+        show(battery.row, !getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()));
+        set(battery.value, "Now the gauge freezes");
+        set(themeName.value, theme.name);
+        set(carKind.value, mustang() ? "Mustang" : "Arrow");
+        set(units.value, miles ? "Miles" : "Kilometers");
+        set(maps.value, files.packs.isEmpty() ? "None" : files.packs.size() + "");
+        String rule = Internet.rule(this);
+        set(internet.value, rule.equals(Internet.NEVER) ? "Never" : rule.equals(Internet.ASK) ? "Ask me" : "Allowed");
+        show(demo.row, !shows);
+        set(demo.value, GaugeService.demo != null ? "Stop" : r != null ? "On this route" : "San Francisco");
     }
 
     private void emptyResults() { results.removeAllViews(); resultsScroll.scrollTo(0, 0); }

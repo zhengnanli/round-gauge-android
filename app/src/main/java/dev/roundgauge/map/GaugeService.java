@@ -1070,8 +1070,8 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         int have = 0;
         int card = 0;
         for (long k : want) if (sent.contains(k)) have++; else if (Boolean.TRUE.equals(onCard.get(k))) card++;
-        if (SystemClock.elapsedRealtime() > retryAt) mapState = !link.ready() ? "" : card == want.size() ? "Map: from the SD card of the gauge"
-                : "Map: from the phone, " + (have + card) + " of " + want.size() + " squares on the gauge";
+        if (SystemClock.elapsedRealtime() > retryAt) mapState = !link.ready() ? "" : card == want.size() ? "From the SD card of the gauge"
+                : "From the phone, " + (have + card) + " of " + want.size() + " squares on the gauge";
     }
 
     private void load(long k) {
@@ -1086,7 +1086,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
             handler.post(() -> {
                 loading.remove(k);
                 if (done != null) { loaded.put(k, done); if (havePosition) wantTiles(); }
-                else { mapState = "No map: " + why; retryAt = SystemClock.elapsedRealtime() + 15000; }
+                else { mapState = "None: " + why; retryAt = SystemClock.elapsedRealtime() + 15000; }
             });
         });
     }
