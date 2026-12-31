@@ -43,6 +43,7 @@ sends the position over Bluetooth, so that the gauge can draw its own map.
 - **Speed limit and lanes:** on the phone and on the gauge, from the offline roads. OpenStreetMap has the limit of most highways, but of few small streets, and the lanes of fewer roads.
 - **Battery:** the map draws only when the picture changes. When parked with the gauge off and the app out of sight, the app stops asking for the position after 5.5 minutes, and starts again when the phone moves. The screen stays on during a drive, a route or a connection to the gauge, and for 3 minutes after them. The map draws up to 60 pictures a second, up to 120 while a finger moves it, and 30 in the battery saver of the phone.
 - **Drives:** the app records each drive on the phone, with the engine data when the gauge is connected, and can replay it on the map, with a bar to move in it, a pause, and up to 8 times the speed. It keeps the newest 200. The page "Drives" saves one as GPX, deletes one or all, and turns the recording off.
+- **GPS:** a page with the satellites and their places in the sky, the strength of each signal, its band, and which ones the receiver uses. It also shows the position with its accuracy, the height, the speed, the direction, the time, and PDOP, HDOP and VDOP. The page listens only while it is open.
 - **My car:** the place where the gauge lost its power.
 - **Music and calls:** the song and a ringing call on the gauge. Off until you allow the app to read notifications; it uses calls only and keeps nothing.
 - **Home:** "My home" in the menu. The phone and the gauge show it, and "Home" below the search leads there.
@@ -130,6 +131,7 @@ The route server is free, and allows 10 questions a minute for all users of an a
 | `Internet.java`, `WebSearch.java` | The permission for the internet, the list of what was sent, and the search there |
 | `Router.java`, `LongWay.java`, `Route.java`, `Voice.java` | Routes and announcements |
 | `Track.java` | GPX files from other apps |
+| `GpsPage.java`, `Gnss.java` | The page with the satellites |
 | `Places.java`, `Area.java`, `PmTiles.java`, `MbTiles.java`, `Shortbread.java`, `MapFiles.java` | Search, downloads and map files |
 | `test/` | Tests that need no phone: `tools/test.sh` |
 

@@ -1022,8 +1022,9 @@ public class MainActivity extends Activity {
         maps = line(g, "Offline maps", PAGE, v -> { menuShown = true; showMaps(); });
         internet = line(g, "Internet and privacy", PAGE, v -> showInternet());
         line(g, "Open Google Maps links here", PAGE, v -> startActivity(new Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + getPackageName()))));
-        g = group("Drives");
+        g = group("Drives and GPS");
         line(g, "Drives", PAGE, v -> showDrives());
+        line(g, "GPS", PAGE, v -> { openSheet("GPS"); sheet.addView(new GpsPage(this, theme)); });
         demo = line(g, "Demo drive", "", v -> { if (GaugeService.demo != null) start(null); else start(GaugeService.route != null ? GaugeService.ROUTE : DEMO_ROUTE); closeMenu(); setFollow(true); });
         g = group("App");
         set(line(g, "About the map", PAGE, v -> showAbout()).value, "\u00a9 OpenStreetMap");

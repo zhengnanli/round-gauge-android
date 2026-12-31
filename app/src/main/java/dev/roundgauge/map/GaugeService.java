@@ -72,6 +72,9 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     private float bearing, speed;
     private boolean havePosition;
     private static volatile long gpsAt; // the last position of the GPS receiver; ms, elapsedRealtime
+    static volatile long firstFix = -1; // ms that the receiver needed for its first position after it was turned on; -1: none yet
+    private boolean gpsOn;
+    private long gpsOnAt = -1; // -1: the receiver is off, or has given its first position
     private long square = -1; // the tile under the car
     private String road = "";
     private Route lineOf; // the route that the gauge shows a piece of; null: none
@@ -200,6 +203,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
             long now = SystemClock.elapsedRealtime(), silent = now - gpsAt;
             boolean sure = LocationManager.GPS_PROVIDER.equals(l.getProvider());
             if (sure) gpsAt = now;
+            if (sure && gpsOnAt >= 0) { firstFix = now - gpsOnAt; gpsOnAt = -1; }
             if (demo != null) return;
             // Cell towers and Wi-Fi can be wrong by a kilometer: they only fill a gap, and a longer one the less exact they are
             if (!sure && havePosition && silent < (l.hasAccuracy() && l.getAccuracy() < 60 ? 10000 : 60000)) return;
@@ -227,6 +231,8 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     private void askLocation() {
         LocationManager m = getSystemService(LocationManager.class);
         gpsAt = SystemClock.elapsedRealtime() - 60000; // until the first signal any position is welcome
+        if (every == 0 || !gpsOn) gpsOnAt = every == 0 ? -1 : SystemClock.elapsedRealtime();
+        gpsOn = every != 0;
         if (every == 0) m.removeUpdates(gps);
         else if (m.hasProvider(LocationManager.GPS_PROVIDER)) m.requestLocationUpdates(LocationManager.GPS_PROVIDER,
                 new LocationRequest.Builder(every).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build(), handler::post, gps);
