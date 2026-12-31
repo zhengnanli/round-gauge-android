@@ -353,12 +353,13 @@ public class MainActivity extends Activity {
         q.setStyle(Paint.Style.STROKE);
         q.setStrokeJoin(Paint.Join.ROUND);
         q.setStrokeWidth(5);
-        q.setColor(0xFF12052A);
+        q.setColor(rim);
         c.drawPath(p, q);
         q.setStyle(Paint.Style.FILL);
         q.setColor(ROUTE);
         c.drawPath(p, q);
-        q.setColor(0xFF12052A);
+        final int rim = theme.light ? 0xFFFFFFFF : 0xFF12052A; // the route is dark on a light map
+        q.setColor(rim);
         c.drawCircle(32, 24, 7, q);
         return b;
     }

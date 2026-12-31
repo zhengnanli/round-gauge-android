@@ -65,7 +65,7 @@ final class MapStyle {
                 + "'fill-extrusion-height':['coalesce',['get','render_height'],5],'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':0.75");
         String route = "['interpolate',['exponential',1.5],['zoom'],8,%s,16,%s,19,%s]", round = "'line-cap':'round','line-join':'round'";
         own("track-rim", TRACK, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 6, 12, 26));
-        own("track-line", TRACK, "line", round, "'line-color':'" + t.others[0] + "','line-width':" + String.format(route, 4, 9, 21));
+        own("track-line", TRACK, "line", round, "'line-color':'" + t.route + "','line-width':" + String.format(route, 4, 9, 21));
         own("others-rim", OTHERS, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 5, 10, 21));
         own("others-line", OTHERS, "line", round, "'line-color':['to-color',['get','color']],'line-width':" + String.format(route, 3, 7, 16));
         own("driven-rim", DRIVEN, "line", round, "'line-color':'" + t.halo() + "','line-width':" + String.format(route, 6, 12, 26));
