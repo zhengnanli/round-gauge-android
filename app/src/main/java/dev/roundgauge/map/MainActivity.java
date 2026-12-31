@@ -760,7 +760,7 @@ public class MainActivity extends Activity {
             }
             @Override public void afterTextChanged(Editable e) { find(e.toString()); showClose(); }
         });
-        search.setOnFocusChangeListener((v, on) -> { if (search.length() == 0) find(""); refresh(); });
+        search.setOnFocusChangeListener((v, on) -> { if (on) closeMenu(); if (search.length() == 0) find(""); refresh(); }); // the menu would cover what it finds
         add(top, Gravity.TOP, 12, 8, 12, 0);
         searchBar = top;
 
@@ -1965,6 +1965,7 @@ public class MainActivity extends Activity {
         demoWrong = i.getIntExtra(GaugeService.WRONG, 0);
         start(DEMO_ROUTE.equals(route) || GaugeService.ROUTE.equals(route) ? route : "off".equals(route) ? null : GaugeService.demo);
         Uri u = i.getData();
+        if (u != null || Intent.ACTION_SEND.equals(i.getAction())) closeMenu(); // it would cover the place
         String google = GoogleLink.in(Intent.ACTION_SEND.equals(i.getAction()) ? i.getStringExtra(Intent.EXTRA_TEXT) : u == null ? null : u.toString());
         if (google != null) { openGoogle(google); return; }
         if (Intent.ACTION_SEND.equals(i.getAction())) { Toast.makeText(this, "There is no link of Google Maps in this text", Toast.LENGTH_LONG).show(); return; }
