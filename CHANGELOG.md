@@ -1,9 +1,9 @@
 # Changes
 
-## Not released
+## 1.2.0 (December 31, 2026)
 
 - A GPX file from another app opens here: the map shows the whole route, with its length and its duration.
-- "Pair a gauge" and "Unpair the gauge" in the menu. The app connects only to its own gauge. A gauge with a version after 1.1.0 asks before it takes the phone, and forgets it when you unpair. After the update, the app takes the first gauge that it finds, and such a gauge asks once.
+- "Pair a gauge" and "Unpair the gauge" in the menu. The app connects only to its own gauge. A gauge from version 1.2.0 asks before it takes the phone, and forgets it when you unpair. After the update, the app takes the first gauge that it finds, and such a gauge asks once.
 
 ## 1.1.2 (December 29, 2026)
 
