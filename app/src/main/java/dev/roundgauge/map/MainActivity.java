@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
     private Button begin, end;
     private boolean showsDemo; // the drive of the gauge
     private Button homeButton, mute, north;
-    private Line link, mapFrom, pairing, battery, gaugeDemo, music, themeName, carKind, units, homeState, maps, internet, demo; // of the menu
+    private Line link, mapFrom, pairing, watch, battery, gaugeDemo, music, themeName, carKind, units, homeState, maps, internet, demo; // of the menu
     private LinearLayout gauges; // on the page "Pair a gauge"; null: another page
     private TextView gaugesState;
     private List<GaugeLink.Near> gaugesShown = List.of();
@@ -1006,6 +1006,7 @@ public class MainActivity extends Activity {
         gaugeDemo = line(g, "Demo on the gauge", "", v -> { if (GaugeService.running != null) GaugeService.running.showOnGauge(!GaugeService.gaugeShows()); closeMenu(); });
         music = line(g, "Music and calls", PAGE, v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
         pairing = line(g, "", PAGE, v -> { if (GaugeLink.known(this)) askUnpair(); else showGauges(); });
+        watch = line(g, "Vela Nav on a CMF watch", SWITCH, v -> { settings().edit().putBoolean("watch", !WatchLink.on(this)).apply(); if (GaugeService.running != null) GaugeService.running.watchChanged(); refresh(); });
         battery = line(g, "Allow running while locked", PAGE, v -> askBattery());
         g = group("On the map and the gauge");
         themeName = line(g, "Theme", PAGE, v -> showThemes());
@@ -1717,6 +1718,7 @@ public class MainActivity extends Activity {
         set(gaugeDemo.value, GaugeService.gaugeShows() ? "Stop" : "Start");
         set(music.value, getSystemService(android.app.NotificationManager.class).isNotificationListenerAccessGranted(new android.content.ComponentName(this, PhoneNotes.class)) ? "On" : "Off");
         set(pairing.name, GaugeLink.known(this) ? "Unpair the gauge" : "Pair a gauge");
+        set(watch.value, !WatchLink.on(this) ? "Off" : WatchLink.state.isEmpty() ? "On" : WatchLink.state);
         show(battery.row, !getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()));
         set(battery.value, "Now the gauge freezes");
         set(themeName.value, theme.name);

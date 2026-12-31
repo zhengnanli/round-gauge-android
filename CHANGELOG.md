@@ -7,6 +7,7 @@
 - The menu has groups of short lines, and each line shows its present value. "Set my home" and "Forget my home" are now "My home", and "On the map" is "Your car".
 - Each page of the menu has an arrow back to the menu. "Back" of the phone does the same. Before, it closed the app.
 - New page "GPS": the satellites in the sky, the strength and the band of each signal, which ones are used, and all that the receiver says about the position.
+- The navigation on a CMF watch, with the streets around the route, in the watch app Vela Nav. Turn it on with "Vela Nav on a CMF watch" in the menu.
 
 ## 1.3.0 (December 31, 2026)
 

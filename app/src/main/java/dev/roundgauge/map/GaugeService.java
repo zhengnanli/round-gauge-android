@@ -63,6 +63,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     Voice voice;
     private Tiles tiles;
     private GaugeLink link;
+    private WatchLink cmf;
     private final Map<Long, TileEncoder> loaded = new HashMap<>();
     private final Set<Long> loading = new HashSet<>(), sent = new HashSet<>(), queued = new HashSet<>();
     private final Map<Long, Boolean> onCard = new HashMap<>(); // null: asked, no answer yet
@@ -123,6 +124,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         tiles = new Tiles(this, files.maps);
         drives = new Drives(this);
         link = new GaugeLink(this, handler, this);
+        cmf = new WatchLink(this, handler);
         loader.execute(this::openPlaces);
         handler.post(link::open);
         handler.post(this::startLocation);
@@ -180,7 +182,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         getSystemService(LocationManager.class).removeUpdates(gps);
         getSystemService(LocationManager.class).removeUpdates(rough);
         handler.removeCallbacksAndMessages(null);
-        handler.post(() -> { link.close(); endDrive(); thread.quitSafely(); });
+        handler.post(() -> { link.close(); cmf.close(); endDrive(); thread.quitSafely(); });
         limit = 0;
         loader.shutdownNow();
         linkState = "Stopped";
@@ -1033,6 +1035,9 @@ public class GaugeService extends Service implements GaugeLink.Listener {
 
     static boolean mustang(Context c) { return c.getSharedPreferences("settings", MODE_PRIVATE).getBoolean("mustang", false); }
     void sendCar() { link.send(CAR, new byte[]{(byte) (mustang(this) ? 1 : 0)}); }
+    /** The driver turned the watch on or off */
+    void watchChanged() { handler.post(() -> cmf.drive(preview ? null : route)); }
+
     void sendUnits() { link.send(MEASURES, new byte[]{(byte) (miles(this) ? 1 : 0)}); }
 
     void homeChanged() { handler.post(this::sendHome); }
@@ -1078,6 +1083,25 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         for (long k : want) if (sent.contains(k)) have++; else if (Boolean.TRUE.equals(onCard.get(k))) card++;
         if (SystemClock.elapsedRealtime() > retryAt) mapState = !link.ready() ? "" : card == want.size() ? "From the SD card of the gauge"
                 : "From the phone, " + (have + card) + " of " + want.size() + " squares on the gauge";
+    }
+
+    /** For the watch: the squares within reach (meters) of the next part of the route. Null: they are not all loaded yet */
+    List<TileEncoder> squares(Route r, double ahead, double reach) {
+        java.util.Set<Long> want = new java.util.LinkedHashSet<>();
+        double u = reach / metersPerUnit, end = Math.min(r.length(), r.done + ahead);
+        for (double m = r.done; ; m += 500) {
+            double[] p = r.at(Math.min(m, end));
+            double s = Math.toRadians(p[0]), px = (p[1] + 180) / 360 * WORLD, py = (1 - Math.log(Math.tan(s) + 1 / Math.cos(s)) / Math.PI) / 2 * WORLD;
+            for (int tx = (int) ((px - u) / UNITS); tx <= (int) ((px + u) / UNITS); tx++)
+                for (int ty = (int) ((py - u) / UNITS); ty <= (int) ((py + u) / UNITS); ty++) want.add(key(tx, ty));
+            if (m >= end) break;
+        }
+        boolean wait = false;
+        // Without a map on the phone, only the squares that the gauge needs come from the internet
+        if (!files.maps.isEmpty()) for (long k : want) if (!loaded.containsKey(k)) { load(k); wait |= loading.contains(k); }
+        if (wait) return null;
+        want.retainAll(loaded.keySet());
+        return want.stream().map(loaded::get).collect(java.util.stream.Collectors.toList());
     }
 
     private void load(long k) {
@@ -1137,8 +1161,9 @@ public class GaugeService extends Service implements GaugeLink.Listener {
 
     /** The next turn: its arrow, the distance and the street, and the time and distance to the goal */
     private void sendTurn() {
-        if (!link.ready()) return;
         Route r = preview ? null : route;
+        cmf.drive(r);
+        if (!link.ready()) return;
         byte[] turn = {};
         if (r != null) {
             Route.Step next = r.next();

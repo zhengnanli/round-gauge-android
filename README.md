@@ -46,6 +46,7 @@ sends the position over Bluetooth, so that the gauge can draw its own map.
 - **GPS:** a page with the satellites and their places in the sky, the strength of each signal, its band, and which ones the receiver uses. It also shows the position with its accuracy, the height, the speed, the direction, the time, and PDOP, HDOP and VDOP. The page listens only while it is open.
 - **My car:** the place where the gauge lost its power.
 - **Music and calls:** the song and a ringing call on the gauge. Off until you allow the app to read notifications; it uses calls only and keeps nothing.
+- **CMF watch:** the next turn, the route, the speed limit, the arrival time and the streets around the route on a CMF Watch Pro 2 or 3 Pro, in the watch app [Vela Nav](https://github.com/fmctools/apps/tree/main/apps/vela-nav). The watch needs the patched firmware and the App Loader from [FMC](https://fmc.tools/firmware), and must be paired with this phone. Turn on "Vela Nav on a CMF watch" in the menu, start a route, and open Vela Nav on the watch. The app connects to the watch only during a route. Everybody in Bluetooth range can read the street names, the route and the streets around it, in meters from the start, that the app sends. It does not send latitudes and longitudes, or the names of the goal and the stops. The streets need a map on the phone. The buttons "Home" and "Work" of Vela Nav stay empty.
 - **Home:** "My home" in the menu. The phone and the gauge show it, and "Home" below the search leads there.
 
 ## Install
@@ -132,6 +133,7 @@ The route server is free, and allows 10 questions a minute for all users of an a
 | `Router.java`, `LongWay.java`, `Route.java`, `Voice.java` | Routes and announcements |
 | `Track.java` | GPX files from other apps |
 | `GpsPage.java`, `Gnss.java` | The page with the satellites |
+| `WatchLink.java`, `VelaNav.java` | Bluetooth to a CMF watch, and the messages of its app Vela Nav |
 | `Places.java`, `Area.java`, `PmTiles.java`, `MbTiles.java`, `Shortbread.java`, `MapFiles.java` | Search, downloads and map files |
 | `test/` | Tests that need no phone: `tools/test.sh` |
 
