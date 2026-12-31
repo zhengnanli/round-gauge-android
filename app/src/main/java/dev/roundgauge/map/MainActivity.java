@@ -94,7 +94,7 @@ public class MainActivity extends Activity {
     private ScrollView resultsScroll;
     private TurnView arrow;
     private TextView distance, instruction, then, trip, speed, cardName, cardDetail, trackName, trackDetail, note;
-    private TextView limitSign, exit;
+    private TextView limitSign, exact, exit;
     private LaneView lanes;
     private Button carButton;
     private LinearLayout choice;
@@ -812,6 +812,14 @@ public class MainActivity extends Activity {
         fastShown = endShown = 0;
         signs = row();
         signs.setBaselineAligned(false); // two sizes of text, but one line of boxes
+        marks = row();
+        marks.setBaselineAligned(false);
+        exact = text(marks, 13, INK);
+        exact.setTypeface(Typeface.DEFAULT_BOLD);
+        exact.setGravity(Gravity.CENTER);
+        exact.setPadding(dp(10), 0, dp(10), 0);
+        exact.setBackground(shape(PANEL, 13));
+        marks.addView(signs);
         limitSign = new TextView(this);
         limitSign.setTextColor(0xFF000000);
         limitSign.setGravity(Gravity.CENTER);
@@ -1145,7 +1153,7 @@ public class MainActivity extends Activity {
     private HorizontalScrollView quickRow;
     private boolean moreShown;
     private HorizontalScrollView choices, tripSlide;
-    private LinearLayout buttons, signs, cornerRow, bottomPanels;
+    private LinearLayout buttons, signs, marks, cornerRow, bottomPanels; // marks: the signs and the accuracy
 
     private boolean wide() { return getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE; }
 
@@ -1164,15 +1172,19 @@ public class MainActivity extends Activity {
         if (buttons.getParent() != null) ((ViewGroup) buttons.getParent()).removeView(buttons);
         if (wide()) add(buttons, Gravity.BOTTOM | Gravity.RIGHT, 12, 12, 12, 16);
         else cornerRow.addView(buttons, new LinearLayout.LayoutParams(-2, -2));
-        if (signs.getParent() != null) ((ViewGroup) signs.getParent()).removeView(signs);
+        if (marks.getParent() != null) ((ViewGroup) marks.getParent()).removeView(marks);
+        marks.setOrientation(wide() ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams above = new LinearLayout.LayoutParams(-2, dp(26));
+        above.bottomMargin = dp(wide() ? 0 : 8);
+        exact.setLayoutParams(above);
         signs.removeAllViews();
         for (View v : new View[]{speed, limitSign}) {
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(68), dp(68));
             if (wide()) p.leftMargin = dp(8); else p.rightMargin = dp(8);
             signs.addView(v, p);
         }
-        if (wide()) add(signs, Gravity.TOP | Gravity.RIGHT, 12, 12, 12, 0);
-        else cornerRow.addView(signs, 0, new LinearLayout.LayoutParams(-2, -2));
+        if (wide()) add(marks, Gravity.TOP | Gravity.RIGHT, 12, 12, 12, 0);
+        else cornerRow.addView(marks, 0, new LinearLayout.LayoutParams(-2, -2));
         ((int[]) bottomPanels.getTag())[3] = wide() ? 12 : 26;
         turnBar.setPadding(dp(16), dp(wide() ? 8 : 14), dp(16), dp(wide() ? 8 : 14));
         aside.remove(turnBar);
@@ -1189,7 +1201,7 @@ public class MainActivity extends Activity {
 
     /** A panel beside a camera hole keeps its place, and what is in it moves aside. All others use the screen up to the edge */
     private void clearHoles() {
-        List<View> all = new ArrayList<>(List.of(turnBar, menuBox, sheetBox, buttons, signs));
+        List<View> all = new ArrayList<>(List.of(turnBar, menuBox, sheetBox, buttons, marks));
         for (LinearLayout l : List.of(searchBar, bottomPanels)) for (int i = 0; i < l.getChildCount(); i++) all.add(l.getChildAt(i));
         for (View v : all) {
             if (!v.isShown() || v.getHeight() == 0) continue;
@@ -1703,6 +1715,9 @@ public class MainActivity extends Activity {
         if (f == null) set(speed, "\u2013"); else set(speed, "" + Math.round(f.speed * (miles ? 2.23694 : 3.6)), miles ? "mph" : "km/h", false);
         int limit = f == null ? 0 : GaugeService.limit;
         show(limitSign, limit > 0 && speed.getVisibility() == View.VISIBLE);
+        String gps = GaugeService.accuracy(miles);
+        show(exact, !gps.isEmpty());
+        set(exact, gps);
         set(limitSign, "LIMIT", "" + (miles ? Math.round(limit / 1.609344 / 5) * 5 : limit), true);
         int fast = limit > 0 && f.speed * 3.6 > limit + 3 ? 1 : 0;
         if (fast != fastShown) {

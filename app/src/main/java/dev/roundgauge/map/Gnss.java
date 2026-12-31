@@ -95,6 +95,8 @@ final class Gnss {
     // The texts of the page
 
     static String meters(double m, boolean miles) { return miles ? String.format(Locale.US, "%,.0f ft", m / 0.3048) : String.format(Locale.US, "%,.1f m", m); }
+    /** The accuracy on the map, for a short look. Without a new position for 10 seconds (age, in ms) the old one says nothing */
+    static String shortly(double accuracy, long age, boolean miles) { return accuracy < 0 || age >= 10000 ? "No GPS" : String.format(Locale.US, miles ? "GPS \u00b1 %.0f ft" : "GPS \u00b1 %.0f m", miles ? accuracy / 0.3048 : accuracy); }
     static String speed(double v, boolean miles) { return miles ? String.format(Locale.US, "%.1f mph", v * 2.236936) : String.format(Locale.US, "%.1f km/h", v * 3.6); }
 
     static String direction(double bearing) {

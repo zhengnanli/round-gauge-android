@@ -41,6 +41,8 @@ public class GnssTest {
         check(t.equals("328 ft, 1,234.6 m, 22.4 mph, 36.0 km/h, 122.419400\u00b0 W, 37.774900\u00b0 N"), t);
         String d = Gnss.direction(0) + " " + Gnss.direction(359.7) + " " + Gnss.direction(337) + " " + Gnss.direction(338) + " " + Gnss.direction(135);
         check(d.equals("0\u00b0 N 0\u00b0 N 337\u00b0 NW 338\u00b0 N 135\u00b0 SE"), d);
+        String g = Gnss.shortly(4.7, 1000, false) + ", " + Gnss.shortly(4.7, 1000, true) + ", " + Gnss.shortly(4.7, 10000, true) + ", " + Gnss.shortly(-1, 0, true);
+        check(g.equals("GPS \u00b1 5 m, GPS \u00b1 15 ft, No GPS, No GPS"), g);
         System.out.println("satellites: all checks passed");
     }
 }

@@ -73,6 +73,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     private float bearing, speed;
     private boolean havePosition;
     private static volatile long gpsAt; // the last position of the GPS receiver; ms, elapsedRealtime
+    private static volatile float exact = -1; // m, of that position; -1: the receiver does not say it
     static volatile long firstFix = -1; // ms that the receiver needed for its first position after it was turned on; -1: none yet
     private boolean gpsOn;
     private long gpsOnAt = -1; // -1: the receiver is off, or has given its first position
@@ -204,7 +205,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         @Override public void onLocationChanged(Location l) {
             long now = SystemClock.elapsedRealtime(), silent = now - gpsAt;
             boolean sure = LocationManager.GPS_PROVIDER.equals(l.getProvider());
-            if (sure) gpsAt = now;
+            if (sure) { gpsAt = now; exact = l.hasAccuracy() ? l.getAccuracy() : -1; }
             if (sure && gpsOnAt >= 0) { firstFix = now - gpsOnAt; gpsOnAt = -1; }
             if (demo != null) return;
             // Cell towers and Wi-Fi can be wrong by a kilometer: they only fill a gap, and a longer one the less exact they are
@@ -258,6 +259,8 @@ public class GaugeService extends Service implements GaugeLink.Listener {
 
     /** Whether the position comes from the GPS receiver now, or from the demo */
     static boolean sure() { return demo != null || SystemClock.elapsedRealtime() - gpsAt < 10000; }
+    /** For the map. Empty: it does not show the real position */
+    static String accuracy(boolean miles) { return running == null || demo != null ? "" : Gnss.shortly(exact, SystemClock.elapsedRealtime() - gpsAt, miles); }
 
     @SuppressLint("MissingPermission")
     private void lastPlace() {

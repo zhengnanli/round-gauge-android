@@ -8,6 +8,7 @@
 - Each page of the menu has an arrow back to the menu. "Back" of the phone does the same. Before, it closed the app.
 - New page "GPS": the satellites in the sky, the strength and the band of each signal, which ones are used, and all that the receiver says about the position.
 - The navigation on a CMF watch, with the streets around the route, in the watch app Vela Nav. Turn it on with "Vela Nav on a CMF watch" in the menu.
+- The map shows the accuracy of the GPS position. "No GPS" means that no position came for 10 seconds.
 - The menu closes when you tap the search, or when another app sends a place. Before, it covered them.
 - Android 13: the app no longer closes when the gauge starts its demo.
 
