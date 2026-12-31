@@ -15,6 +15,7 @@ android {
         // Not debuggable, so that Android runs it at full speed. The same key as the debug build: one replaces the other
         release { signingConfig = signingConfigs.getByName("debug") }
     }
+    lint { fatal += "NewApi" } // the release build stops at a call that Android 13 does not have
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21

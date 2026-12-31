@@ -574,7 +574,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         showIn = in;
         if (route == null && part < 0.9) { // the first drive, or the next one
             try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(getAssets().open("san_francisco.txt"), StandardCharsets.UTF_8))) {
-                showRoute = Route.read(r.lines().toList(), goal = "The Marina");
+                showRoute = Route.read(r.lines().collect(java.util.stream.Collectors.toList()), goal = "The Marina");
             } catch (IOException e) { Log.w(TAG, "demo", e); return; }
             preview = false;
             options = List.of();
