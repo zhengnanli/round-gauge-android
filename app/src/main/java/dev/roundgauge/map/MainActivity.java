@@ -800,20 +800,21 @@ public class MainActivity extends Activity {
         LinearLayout corners = new LinearLayout(this);
         corners.setGravity(Gravity.BOTTOM);
         speed = new TextView(this);
-        speed.setTextColor(0xFF000000);
+        speed.setTextColor(0xFFFFFFFF); // on black. The limit is white, as on the road. The gauge has the same two signs in this order
         speed.setGravity(Gravity.CENTER);
-        speed.setTextSize(20);
+        speed.setTextSize(24);
         speed.setTypeface(Typeface.DEFAULT_BOLD);
-        speed.setBackground(sign(0xFFFFFFFF));
+        speed.setBackground(sign(SPEED, 0xFF9AA3B5));
         fastShown = endShown = 0;
         signs = row();
         limitSign = new TextView(this);
         limitSign.setTextColor(0xFF000000);
         limitSign.setGravity(Gravity.CENTER);
-        limitSign.setTextSize(20);
+        limitSign.setTextSize(24);
+        signs.setBaselineAligned(false); // two sizes of text, but one line of boxes
         limitSign.setTypeface(Typeface.DEFAULT_BOLD);
         limitSign.setContentDescription("Speed limit");
-        limitSign.setBackground(sign(0xFFFFFFFF));
+        limitSign.setBackground(sign(0xFFFFFFFF, 0xFF000000));
         FrameLayout middle = new FrameLayout(this);
         center = plain("Center", v -> center());
         center.setTextSize(17);
@@ -1063,7 +1064,7 @@ public class MainActivity extends Activity {
         else cornerRow.addView(buttons, new LinearLayout.LayoutParams(-2, -2));
         if (signs.getParent() != null) ((ViewGroup) signs.getParent()).removeView(signs);
         signs.removeAllViews();
-        for (View v : wide() ? new View[]{limitSign, speed} : new View[]{speed, limitSign}) { // the speed is at the edge and stays there when the limit comes or goes
+        for (View v : new View[]{speed, limitSign}) {
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(68), dp(68));
             if (wide()) p.leftMargin = dp(8); else p.rightMargin = dp(8);
             signs.addView(v, p);
@@ -1485,9 +1486,11 @@ public class MainActivity extends Activity {
     /** A text that stays the same must not lay out the screen again */
     private static void set(TextView v, String text) { if (!text.contentEquals(v.getText())) v.setText(text); }
 
-    private GradientDrawable sign(int color) {
+    private static final int SPEED = 0xFF10141C, TOO_FAST = 0xFFD32F3A;
+
+    private GradientDrawable sign(int color, int rim) {
         GradientDrawable g = shape(color, 14);
-        g.setStroke(dp(2), 0xFF000000);
+        g.setStroke(dp(2), rim);
         return g;
     }
 
@@ -1522,6 +1525,15 @@ public class MainActivity extends Activity {
             end.setTextColor(preview ? INK : 0xFFFFFFFF);
         }
         boolean offered = GaugeService.offer;
+    /** Two lines, one of them small */
+    private static void set(TextView v, String above, String below, boolean smallAbove) {
+        String text = above + "\n" + below;
+        if (text.contentEquals(v.getText())) return;
+        android.text.SpannableString s = new android.text.SpannableString(text);
+        s.setSpan(new android.text.style.RelativeSizeSpan(0.55f), smallAbove ? 0 : above.length() + 1, smallAbove ? above.length() : text.length(), 0);
+        v.setText(s);
+    }
+
         if (GaugeService.goal.isEmpty()) adding = false;
         String hint = adding ? "Search for a stop" : asHome.getVisibility() == View.VISIBLE ? "Where is your home?" : "Where to?";
         if (!hint.contentEquals(search.getHint())) search.setHint(hint);
@@ -1572,15 +1584,14 @@ public class MainActivity extends Activity {
         else if (r != null || problem.isEmpty()) problem = GaugeService.running == null || GaugeService.sure() ? "" : "Waiting for GPS: the position is not exact";
         show(note, !problem.isEmpty());
         set(note, problem);
-        set(speed, f == null ? "\u2013" : Math.round(f.speed * (miles ? 2.23694 : 3.6)) + (miles ? "\nmph" : "\nkm/h"));
+        if (f == null) set(speed, "\u2013"); else set(speed, "" + Math.round(f.speed * (miles ? 2.23694 : 3.6)), miles ? "mph" : "km/h", false);
         int limit = f == null ? 0 : GaugeService.limit;
         show(limitSign, limit > 0 && speed.getVisibility() == View.VISIBLE);
-        set(limitSign, (miles ? Math.round(limit / 1.609344 / 5) * 5 : limit) + "\nlimit");
-        int fast = limit > 0 && f.speed * 3.6 > limit + 3 ? 1 : 0; // white on red
+        set(limitSign, "LIMIT", "" + (miles ? Math.round(limit / 1.609344 / 5) * 5 : limit), true);
+        int fast = limit > 0 && f.speed * 3.6 > limit + 3 ? 1 : 0;
         if (fast != fastShown) {
             fastShown = fast;
-            speed.setBackground(sign(fast == 1 ? 0xFFD32F3A : 0xFFFFFFFF));
-            speed.setTextColor(fast == 1 ? 0xFFFFFFFF : 0xFF000000);
+            speed.setBackground(sign(fast == 1 ? TOO_FAST : SPEED, 0xFF9AA3B5));
         }
         refreshGauges();
         if (menuBox.getVisibility() != View.VISIBLE) return;
