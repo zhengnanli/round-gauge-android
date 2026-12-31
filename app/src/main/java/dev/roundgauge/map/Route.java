@@ -34,6 +34,7 @@ public final class Route {
 
     static final double OFF_ROUTE_M = 40, ARRIVED_M = 25;
     private static final int OFF_FIXES = 3, TURNED_FIXES = 2, BACK_FIXES = 4;
+    private static final double SAME_ROAD_M = 8, SURE = 6, MOST_AT_ONCE = 4, WEAK = 0.7; // for fits()
 
     public final double[] lat, lon;
     public final List<Step> steps;
@@ -46,6 +47,7 @@ public final class Route {
     public int step;                               // the one that comes next; steps.size(): none
     public boolean arrived, near = true;           // near: the last position was on the line
     private int leg, off, turned, back; // turned, back: positions in a row that go another way, or the opposite one
+    public double doubt;                // 0: the car is on a road of the route. From SURE on it is on another one
 
     public Route(double[] lat, double[] lon, List<Step> steps) {
         this.lat = lat;
@@ -125,6 +127,7 @@ public final class Route {
      */
     public boolean moved(double carLat, double carLon, double accuracy, double bearing) {
         boolean on = moved(carLat, carLon, accuracy);
+        if (elsewhere()) { near = false; return false; }
         if (!near || Double.isNaN(bearing)) { turned = back = 0; return on; }
         double away = angle(bearing, onBearing);
         // Straight on at a corner: the nearest point is the corner, and only the road after it goes another way
@@ -134,6 +137,20 @@ public final class Route {
         near = false; // the car is not drawn on the line any more
         return false;
     }
+
+    /**
+     * An exit leaves the highway so slowly that the distance shows a missed one only after 10 seconds or more. The roads of the
+     * map show it sooner. road: the place on them that fits the last positions of the car best. Beside a fork both roads fit,
+     * so the answers add up: how much better the other road fits than the route. A poor position counts less, and a small
+     * difference nothing, because the error of the position hardly changes from one second to the next.
+     */
+    public void fits(double carLat, double carLon, double accuracy, double roadLat, double roadLon) {
+        if (nearest(roadLat, roadLon, 0, length())[0] <= SAME_ROAD_M) { doubt = 0; return; }
+        double route = nearest(carLat, carLon, 0, length())[0], road = meters(carLat, carLon, roadLat, roadLon), error = 4 + Math.max(3, accuracy);
+        doubt = Math.max(0, doubt + Math.min(MOST_AT_ONCE, (route * route - road * road) / (2 * error * error)) - WEAK);
+    }
+
+    public boolean elsewhere() { return doubt >= SURE; }
 
     private static double angle(double a, double b) { return Math.abs((a - b + 540) % 360 - 180); }
 

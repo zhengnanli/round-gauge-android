@@ -232,5 +232,19 @@ final class Router implements AutoCloseable {
         } catch (Exception e) { return 0; } // beside all roads
     }
 
+    /** Where on the roads the car is, from its last positions: latitude and longitude. null: beside all roads. For the roads of the phone only. */
+    double[] road(List<double[]> way, double accuracy) {
+        try {
+            JSONArray shape = new JSONArray();
+            for (double[] p : way) shape.put(new JSONObject().put("lat", p[0]).put("lon", p[1]));
+            JSONObject ask = new JSONObject().put("shape", shape).put("costing", "auto").put("shape_match", "map_snap")
+                    .put("trace_options", new JSONObject().put("gps_accuracy", Math.max(3, Math.min(50, accuracy))))
+                    .put("filters", new JSONObject().put("action", "include").put("attributes", new JSONArray().put("matched.point").put("matched.type")));
+            JSONArray all = new JSONObject(engine.traceAttributesRaw(ask.toString())).getJSONArray("matched_points");
+            JSONObject last = all.getJSONObject(all.length() - 1);
+            return last.optString("type").equals("unmatched") ? null : new double[]{last.getDouble("lat"), last.getDouble("lon")};
+        } catch (Exception e) { return null; }
+    }
+
     @Override public void close() { if (engine != null) engine.close(); }
 }

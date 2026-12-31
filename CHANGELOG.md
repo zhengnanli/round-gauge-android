@@ -1,5 +1,10 @@
 # Changes
 
+## Next version
+
+- After a missed exit of a highway the new route comes in about half the time. The app asks the roads on the phone which one the car is on. Before, it waited until the car was more than 40 m from the route. The new route begins on that road.
+- When you miss the next turn, too, the app looks for another route after 3 seconds and not after 8. With the route server it stays at 8.
+
 ## 1.3.0 (December 31, 2026)
 
 - On its side the app uses the whole width. The buttons are at the right edge, where a place was kept free for the hidden buttons of the system. The panels are at the left edge, and only a panel beside the camera makes room for it.

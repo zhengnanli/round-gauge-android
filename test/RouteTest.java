@@ -84,6 +84,28 @@ public class RouteTest {
         int fixes = 0;
         for (int d = 590; d > 400 && back.moved(33 + d * k, -87, 5, 180); d -= 10) fixes++;
         check(fixes == 3, "the opposite way: " + fixes);
+        // A missed exit: the route leaves the highway to the right, 1 m on 10 m. The car goes straight on, 30 m a second
+        double[] exitLat = {33, 33 + 1000 * k, 33 + 3000 * k}, exitLon = {-87, -87, -87 + 200 * e};
+        int[] seconds = new int[3];
+        for (int way = 0; way < 3; way++) { // by the distance, by the roads, by the roads with a poor position
+            Route exit = new Route(exitLat, exitLon, r.steps);
+            double accuracy = way == 2 ? 15 : 4;
+            for (int d = 100; seconds[way] == 0; d += 30) {
+                boolean on = exit.moved(33 + d * k, -87 - 3 * e, accuracy, 0);
+                if (way > 0) exit.fits(33 + d * k, -87 - 3 * e, accuracy, 33 + d * k, -87);
+                if (d <= 1000) check(on && exit.doubt == 0, "before the exit " + d);
+                else if (!on || exit.elsewhere()) seconds[way] = (d - 1000) / 30;
+            }
+        }
+        check(seconds[0] >= 14 && seconds[1] <= 7 && seconds[2] > seconds[1] && seconds[2] <= seconds[0], "a missed exit: " + java.util.Arrays.toString(seconds) + " s");
+        // Another road 12 m beside the route, which fits a little better at times, says nothing. Later the car is clearly on it, then back
+        Route beside = new Route(lat, lon, r.steps);
+        for (int d = 0; d < 600; d += 20) { beside.moved(33 + d * k, -87 + 7 * e, 5, 0); beside.fits(33 + d * k, -87 + 7 * e, 5, 33 + d * k, -87 + 12 * e); }
+        check(!beside.elsewhere() && beside.near, "a road beside the route");
+        for (int i = 0; i < 3; i++) beside.fits(33 + 600 * k, -87 + 30 * e, 5, 33 + 600 * k, -87 + 31 * e);
+        check(beside.elsewhere() && !beside.moved(33 + 610 * k, -87 + 30 * e, 5, 0) && !beside.near, "on the other road");
+        beside.fits(33 + 620 * k, -87 + 2 * e, 5, 33 + 620 * k, -87);
+        check(!beside.elsewhere() && beside.moved(33 + 620 * k, -87 + 2 * e, 5, 0) && beside.near, "back on the route");
         check(r.via().equals("B") && near(r.seconds(), 190, 1), "the main street");
         // The time to the goal follows the pace of the driver, less so for what is far
         Route slow = new Route(lat, lon, r.steps);

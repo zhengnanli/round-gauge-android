@@ -342,6 +342,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         }
         Route r = preview ? null : route;
         boolean on = r != null && r.moved(latitude, longitude, accuracy, speed > 4 && !GAUGE.equals(demo) ? bearing : Double.NaN);
+        askRoad(r, latitude, longitude, bearing);
         keepPace(r);
         rest();
         if (r == null || !r.near) { // beside the route, or without one: on the nearest road, as the gauge does
@@ -361,6 +362,39 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         record();
         String name = roadHere();
         if (name != null && !name.equals(road)) { road = name; sendRoad(); }
+    }
+
+    // Which road the car is on, from its last positions as they come: a missed exit shows sooner by the road than by the distance
+    private final List<double[]> trail = new ArrayList<>(); // latitude and longitude, some meters apart
+    private boolean roadAsked;
+    private double[] otherRoad; // latitude, longitude and bearing: the car is there, and not on the route. null: on the route, or not known
+    private long otherRoadAt;
+
+    private void askRoad(Route r, double latitude, double longitude, double way) {
+        if (r == null || GAUGE.equals(demo)) { trail.clear(); return; }
+        double[] last = trail.isEmpty() ? null : trail.get(trail.size() - 1);
+        double moved = last == null ? 0 : Route.meters(last[0], last[1], latitude, longitude);
+        if (last != null && moved < 12) return;
+        if (moved > 300) trail.clear(); // a jump
+        trail.add(new double[]{latitude, longitude});
+        if (trail.size() > 8) trail.remove(0);
+        if (roadAsked || finding || trail.size() < 2 || files.routes.isEmpty()) return;
+        roadAsked = true;
+        final List<double[]> ask = new ArrayList<>(trail);
+        final double exact = accuracy;
+        finder.execute(() -> {
+            double[] found = null;
+            for (File roads : files.routes) if ((found = router(roads).road(ask, exact)) != null) break;
+            final double[] at = found;
+            handler.post(() -> {
+                roadAsked = false;
+                if (at == null || route != r) return;
+                r.fits(latitude, longitude, exact, at[0], at[1]);
+                otherRoad = r.doubt > 0 ? new double[]{at[0], at[1], way} : null;
+                otherRoadAt = SystemClock.elapsedRealtime();
+                if (r.elsewhere()) guide(r, false);
+            });
+        });
     }
 
     // The times of the map are for a free road. The last minutes show how this drive differs, for example in traffic
@@ -492,10 +526,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
             final List<double[]> ask = new ArrayList<>(way);
             finder.execute(() -> {
                 int found = 0;
-                for (File roads : files.routes) {
-                    if (!routers.containsKey(roads)) routers.put(roads, new Router(this, roads));
-                    if ((found = routers.get(roads).limit(ask)) > 0) break;
-                }
+                for (File roads : files.routes) if ((found = router(roads).limit(ask)) > 0) break;
                 final int now = found;
                 handler.post(() -> { limitAsked = false; limit = now; sendLimit(); });
             });
@@ -769,6 +800,12 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         });
     }
 
+    /** Only for the thread of finder */
+    private Router router(File roads) {
+        if (!routers.containsKey(roads)) routers.put(roads, new Router(this, roads));
+        return routers.get(roads);
+    }
+
     private void closeRouters() {
         for (Router r : routers.values()) r.close();
         routers.clear();
@@ -835,7 +872,9 @@ public class GaugeService extends Service implements GaugeLink.Listener {
         if (from == null) { problem = "Waiting for the position"; handler.postDelayed(() -> { if (!goal.isEmpty() && route == null) find(first); }, 1000); return; }
         final int mine = ++search;
         final long asked = SystemClock.elapsedRealtime();
-        final double way = from.speed > 2 ? bearing : Double.NaN, lat = goalLat, lon = goalLon;
+        // The new route begins on the road that the car is on. The nearest road may still be that of the old route
+        final double[] start = !first && otherRoad != null && asked - otherRoadAt < 3000 ? otherRoad : new double[]{from.lat, from.lon, bearing};
+        final double way = from.speed > 2 ? start[2] : Double.NaN, lat = goalLat, lon = goalLon;
         final boolean miles = miles(this), noTolls = noTolls(this), noHighways = noHighways(this);
         final List<Places.Place> via = stops;
         final List<String> names = new ArrayList<>();
@@ -847,15 +886,14 @@ public class GaugeService extends Service implements GaugeLink.Listener {
             Route found = null;
             List<Route> all = List.of();
             String why = "";
-            boolean mayAsk = false;
+            boolean mayAsk = false, server = false;
             try {
                 IOException last = new IOException("There are no roads for navigation on the phone");
                 Route part = null; // ends before the goal, where the roads of the phone end
                 for (File roads : files.routes) { // each set of maps has its own roads
-                    if (!routers.containsKey(roads)) routers.put(roads, new Router(this, roads));
-                    try { all = routers.get(roads).routes(from.lat, from.lon, way, lat, lon, miles, noTolls, noHighways, first, between); found = all.get(0); } catch (IOException e) { last = e; continue; }
+                    try { all = router(roads).routes(start[0], start[1], way, lat, lon, miles, noTolls, noHighways, first, between); found = all.get(0); } catch (IOException e) { last = e; continue; }
                     if (Route.meters(found.lat[found.lat.length - 1], found.lon[found.lon.length - 1], lat, lon) < 500
-                            && Route.meters(found.lat[0], found.lon[0], from.lat, from.lon) < 500) break;
+                            && Route.meters(found.lat[0], found.lon[0], start[0], start[1]) < 500) break;
                     part = found;
                     found = null;
                     all = List.of();
@@ -866,8 +904,9 @@ public class GaugeService extends Service implements GaugeLink.Listener {
                     long wait = askedServer + 15000 - SystemClock.elapsedRealtime();
                     for (; askedServer > 0 && wait > 0 && mine == search; wait -= 200) Thread.sleep(Math.min(200, wait));
                     if (mine != search) return;
+                    server = true;
                     askedServer = SystemClock.elapsedRealtime();
-                    all = new Router(this, settings(this).getString("routeServer", Router.SERVER)).routes(from.lat, from.lon, way, lat, lon, miles, noTolls, noHighways, first, between);
+                    all = new Router(this, settings(this).getString("routeServer", Router.SERVER)).routes(start[0], start[1], way, lat, lon, miles, noTolls, noHighways, first, between);
                     found = all.get(0);
                     askedServer = SystemClock.elapsedRealtime();
                 } catch (InterruptedException e) {
@@ -885,12 +924,13 @@ public class GaugeService extends Service implements GaugeLink.Listener {
             final String w = why;
             final List<Route> choice = all;
             final boolean asks = mayAsk;
+            final long pause = server ? 8000 : 3000; // the driver may miss the next turn, too
             for (Route o : all) o.name(names);
             if (found != null && all.isEmpty()) found.name(names);
             handler.post(() -> {
                 if (mine != search) return; // another one was asked for, or none
                 finding = false;
-                askAgainAt = SystemClock.elapsedRealtime() + 8000;
+                askAgainAt = SystemClock.elapsedRealtime() + pause;
                 offer = asks;
                 if (r == null) { if (route == null || first) problem = w; if (route != null && first && !asks) stops = stopsOf; return; }
                 problem = "";
@@ -916,7 +956,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     private void guide(Route r, boolean on) {
         if (!on) {
             // A parked car may stand beside the road: the route waits for it
-            if (!finding && speed > 2 && SystemClock.elapsedRealtime() > askAgainAt) { Log.i(TAG, "off the route"); find(false); }
+            if (!finding && speed > 2 && SystemClock.elapsedRealtime() > askAgainAt) { Log.i(TAG, "off the route" + (r.elsewhere() ? ", on another road" : "")); find(false); }
             return;
         }
         if (!options.isEmpty() && r.done > CHOICE_M) options = List.of();
