@@ -1,5 +1,12 @@
 # Changes
 
+## 1.3.0 (December 31, 2026)
+
+- On its side the app uses the whole width. The buttons are at the right edge, where a place was kept free for the hidden buttons of the system. The panels are at the left edge, and only a panel beside the camera makes room for it.
+- The speed is a black sign and the limit a white one, with the word LIMIT above the number. The speed is always on the left, as on the gauge. Before, both signs were white, and on its side the order was the other way around.
+- The replay of a drive has a bar to move in it, a pause, and four speeds: 1, 2, 4 and 8 times. The gauge follows; it needs version 1.3.0 for the higher speeds to look smooth.
+- The route has a new color in all 19 themes. Its contrast to the ground is at least 8 to 1, where the lowest was 3.9 to 1, and it looks different from all roads, also for color-blind drivers. A route from a GPX file has the same color. The goal has a white rim on light maps.
+
 ## 1.2.0 (December 31, 2026)
 
 - A GPX file from another app opens here: the map shows the whole route, with its length and its duration.
