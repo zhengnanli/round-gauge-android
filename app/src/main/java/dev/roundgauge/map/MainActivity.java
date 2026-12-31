@@ -86,7 +86,10 @@ public class MainActivity extends Activity {
 
     private FrameLayout page;
     private EditText search;
-    private LinearLayout results, turnBar, tripBar, card, trackCard, menu;
+    private LinearLayout results, turnBar, tripBar, card, trackCard, replayBar, menu;
+    private android.widget.SeekBar replaySlide;
+    private Button replayRuns, replayPace;
+    private TextView replayTime;
     private ScrollView resultsScroll;
     private TurnView arrow;
     private TextView distance, instruction, then, trip, speed, cardName, cardDetail, trackName, trackDetail, status, link, mapFrom, note;
@@ -162,10 +165,10 @@ public class MainActivity extends Activity {
             }
             return w;
         });
+        page.getViewTreeObserver().addOnGlobalLayoutListener(this::clearHoles);
         view.addOnDidFinishRenderingFrameListener((whole, stats) -> pictures++);
         view.getMapAsync(this::mapReady);
         if (b == null) onNewIntent(getIntent());
-        page.getViewTreeObserver().addOnGlobalLayoutListener(this::clearHoles);
         else {
             chosen = keptPlace;
             keptPlace = null;
@@ -353,12 +356,12 @@ public class MainActivity extends Activity {
         q.setStyle(Paint.Style.STROKE);
         q.setStrokeJoin(Paint.Join.ROUND);
         q.setStrokeWidth(5);
+        final int rim = theme.light ? 0xFFFFFFFF : 0xFF12052A; // the route is dark on a light map
         q.setColor(rim);
         c.drawPath(p, q);
         q.setStyle(Paint.Style.FILL);
         q.setColor(ROUTE);
         c.drawPath(p, q);
-        final int rim = theme.light ? 0xFFFFFFFF : 0xFF12052A; // the route is dark on a light map
         q.setColor(rim);
         c.drawCircle(32, 24, 7, q);
         return b;
@@ -530,7 +533,7 @@ public class MainActivity extends Activity {
         Motion.Fix f = GaugeService.fix;
         double done = r.done;
         boolean on = f != null && f.route == r;
-        if (on) done = Math.min(r.length(), Math.max(0, f.done + f.speed * Math.min(2, (SystemClock.elapsedRealtime() - f.at) / 1000.0)));
+        if (on) done = Math.min(r.length(), Math.max(0, f.done + f.speed * f.pace * Math.min(2, (SystemClock.elapsedRealtime() - f.at) / 1000.0)));
         if (Math.abs(done - drawnDone) < 1) return;
         drawnDone = done;
         if (done > cut - 300 && cut < r.length() || done < cut - 3 * NEAR_M) {
@@ -808,11 +811,11 @@ public class MainActivity extends Activity {
         speed.setBackground(sign(SPEED, 0xFF9AA3B5));
         fastShown = endShown = 0;
         signs = row();
+        signs.setBaselineAligned(false); // two sizes of text, but one line of boxes
         limitSign = new TextView(this);
         limitSign.setTextColor(0xFF000000);
         limitSign.setGravity(Gravity.CENTER);
         limitSign.setTextSize(24);
-        signs.setBaselineAligned(false); // two sizes of text, but one line of boxes
         limitSign.setTypeface(Typeface.DEFAULT_BOLD);
         limitSign.setContentDescription("Speed limit");
         limitSign.setBackground(sign(0xFFFFFFFF, 0xFF000000));
@@ -967,6 +970,33 @@ public class MainActivity extends Activity {
         trackCard.setVisibility(View.GONE);
         bottom.addView(trackCard, new LinearLayout.LayoutParams(gap));
 
+        // The replay of a drive, with the controls of a video player
+        replayBar = column();
+        replayBar.setPadding(dp(18), dp(7), dp(14), dp(7));
+        replayBar.setBackground(shape(PANEL, 26));
+        LinearLayout above = row();
+        above.setGravity(Gravity.CENTER_VERTICAL);
+        replayTime = text(above, 15, INK);
+        replayTime.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        above.addView(replayRuns = chip("Pause", v -> replay(p -> p.toggle(SystemClock.elapsedRealtime()))));
+        above.addView(replayPace = chip("1x", v -> replay(p -> p.faster(SystemClock.elapsedRealtime()))));
+        above.addView(chip("\u2715", v -> start(null)));
+        replayBar.addView(above);
+        replaySlide = new android.widget.SeekBar(this);
+        replaySlide.setContentDescription("Place in the drive");
+        replaySlide.setProgressTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        replaySlide.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(SOFT));
+        replaySlide.setThumbTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        replaySlide.setPadding(dp(8), dp(8), dp(8), dp(10));
+        replaySlide.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar b, int to, boolean finger) { if (finger) replay(p -> p.seek(to, SystemClock.elapsedRealtime())); }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar b) { setFollow(true); }
+            @Override public void onStopTrackingTouch(android.widget.SeekBar b) {}
+        });
+        replayBar.addView(replaySlide, new LinearLayout.LayoutParams(-1, -2));
+        replayBar.setVisibility(View.GONE);
+        bottom.addView(replayBar, new LinearLayout.LayoutParams(gap));
+
         // Gauge and settings
         menu = column();
         menu.setPadding(dp(18), dp(12), dp(18), dp(14));
@@ -1074,12 +1104,38 @@ public class MainActivity extends Activity {
         else cornerRow.addView(signs, 0, new LinearLayout.LayoutParams(-2, -2));
         ((int[]) bottomPanels.getTag())[3] = wide() ? 12 : 26;
         turnBar.setPadding(dp(16), dp(wide() ? 8 : 14), dp(16), dp(wide() ? 8 : 14));
+        aside.remove(turnBar);
         distance.setTextSize(wide() ? 26 : 32);
         instruction.setTextSize(wide() ? 16 : 18);
         instruction.setMaxLines(wide() ? 2 : 3);
         arrow.setLayoutParams(new LinearLayout.LayoutParams(dp(wide() ? 48 : 64), dp(wide() ? 48 : 64)));
         turned = true;
         page.requestApplyInsets();
+    }
+
+    private List<Rect> holes = List.of(); // of the cameras in the screen, while the phone lies on its side
+    private final Map<View, int[]> aside = new HashMap<>(); // what clearHoles() has added to the padding of a view, left and right
+
+    /** A panel beside a camera hole keeps its place, and what is in it moves aside. All others use the screen up to the edge */
+    private void clearHoles() {
+        List<View> all = new ArrayList<>(List.of(turnBar, menuBox, sheetBox, buttons, signs));
+        for (LinearLayout l : List.of(searchBar, bottomPanels)) for (int i = 0; i < l.getChildCount(); i++) all.add(l.getChildAt(i));
+        for (View v : all) {
+            if (!v.isShown() || v.getHeight() == 0) continue;
+            int[] at = new int[2], from = new int[2], had = aside.getOrDefault(v, new int[2]);
+            v.getLocationInWindow(at);
+            page.getLocationInWindow(from);
+            int x = at[0] - from[0], y = at[1] - from[1], gap = dp(6), left = 0, right = 0;
+            int first = x + v.getPaddingLeft() - had[0], last = x + v.getWidth() - v.getPaddingRight() + had[1]; // of its contents, without a hole
+            for (Rect h : holes) {
+                if (h.bottom + gap < y || h.top - gap > y + v.getHeight()) continue;
+                if (h.centerX() < page.getWidth() / 2) left = Math.max(left, h.right + gap - first);
+                else right = Math.max(right, last - h.left + gap);
+            }
+            if (left == had[0] && right == had[1]) continue;
+            v.setPadding(v.getPaddingLeft() - had[0] + left, v.getPaddingTop(), v.getPaddingRight() - had[1] + right, v.getPaddingBottom());
+            aside.put(v, new int[]{left, right});
+        }
     }
 
     /** How the map lies on the screen, in pixels: the car is in the middle of the part without panels, a little low, as on the gauge. N turns the map and does not move the car */
@@ -1106,7 +1162,6 @@ public class MainActivity extends Activity {
         if (GaugeService.running == null) start(null);
         refresh();
     }
-        aside.remove(turnBar);
 
     /** Looks for gauges only while the page is open */
     private void refreshGauges() {
@@ -1115,31 +1170,6 @@ public class MainActivity extends Activity {
         if (s != null && (open || looks)) { s.look(open); looks = open; }
         if (!open) { gauges = null; return; }
         if (s != null && s.gaugeReady()) {
-    private List<Rect> holes = List.of(); // of the cameras in the screen, while the phone lies on its side
-    private final Map<View, int[]> aside = new HashMap<>(); // what clearHoles() has added to the padding of a view, left and right
-
-    /** A panel beside a camera hole keeps its place, and what is in it moves aside. All others use the screen up to the edge */
-    private void clearHoles() {
-        List<View> all = new ArrayList<>(List.of(turnBar, menuBox, sheetBox, buttons, signs));
-        for (LinearLayout l : List.of(searchBar, bottomPanels)) for (int i = 0; i < l.getChildCount(); i++) all.add(l.getChildAt(i));
-        for (View v : all) {
-            if (!v.isShown() || v.getHeight() == 0) continue;
-            int[] at = new int[2], from = new int[2], had = aside.getOrDefault(v, new int[2]);
-            v.getLocationInWindow(at);
-            page.getLocationInWindow(from);
-            int x = at[0] - from[0], y = at[1] - from[1], gap = dp(6), left = 0, right = 0;
-            int first = x + v.getPaddingLeft() - had[0], last = x + v.getWidth() - v.getPaddingRight() + had[1]; // of its contents, without a hole
-            for (Rect h : holes) {
-                if (h.bottom + gap < y || h.top - gap > y + v.getHeight()) continue;
-                if (h.centerX() < page.getWidth() / 2) left = Math.max(left, h.right + gap - first);
-                else right = Math.max(right, last - h.left + gap);
-            }
-            if (left == had[0] && right == had[1]) continue;
-            v.setPadding(v.getPaddingLeft() - had[0] + left, v.getPaddingTop(), v.getPaddingRight() - had[1] + right, v.getPaddingBottom());
-            aside.put(v, new int[]{left, right});
-        }
-    }
-
             sheetBox.setVisibility(View.GONE);
             Toast.makeText(this, "The gauge is connected", Toast.LENGTH_LONG).show();
             return;
@@ -1495,6 +1525,15 @@ public class MainActivity extends Activity {
         return g;
     }
 
+    /** Two lines, one of them small */
+    private static void set(TextView v, String above, String below, boolean smallAbove) {
+        String text = above + "\n" + below;
+        if (text.contentEquals(v.getText())) return;
+        android.text.SpannableString s = new android.text.SpannableString(text);
+        s.setSpan(new android.text.style.RelativeSizeSpan(0.55f), smallAbove ? 0 : above.length() + 1, smallAbove ? above.length() : text.length(), 0);
+        v.setText(s);
+    }
+
     private void refresh() {
         GaugeService s = GaugeService.running;
         Route r = GaugeService.route;
@@ -1526,15 +1565,6 @@ public class MainActivity extends Activity {
             end.setTextColor(preview ? INK : 0xFFFFFFFF);
         }
         boolean offered = GaugeService.offer;
-    /** Two lines, one of them small */
-    private static void set(TextView v, String above, String below, boolean smallAbove) {
-        String text = above + "\n" + below;
-        if (text.contentEquals(v.getText())) return;
-        android.text.SpannableString s = new android.text.SpannableString(text);
-        s.setSpan(new android.text.style.RelativeSizeSpan(0.55f), smallAbove ? 0 : above.length() + 1, smallAbove ? above.length() : text.length(), 0);
-        v.setText(s);
-    }
-
         if (GaugeService.goal.isEmpty()) adding = false;
         String hint = adding ? "Search for a stop" : asHome.getVisibility() == View.VISIBLE ? "Where is your home?" : "Where to?";
         if (!hint.contentEquals(search.getHint())) search.setHint(hint);
@@ -1545,7 +1575,10 @@ public class MainActivity extends Activity {
         if (adding) show(turnBar, false);
         show(searchBar, r == null && !offered || adding);
         show(card, r == null && !offered && chosen != null);
-        show(trackCard, r == null && !offered && chosen == null && track != null);
+        final Playback replay = r == null && !offered && chosen == null ? GaugeService.replay : null;
+        show(replayBar, replay != null);
+        if (replay != null) showReplay(replay);
+        show(trackCard, r == null && !offered && chosen == null && track != null && replay == null);
         show(loadMap, missing && !styleOnline && !offered && chosen == null && Internet.rule(this).equals(Internet.ASK));
         // One thing at a time: the search, or the menu, or a place, or the way
         boolean finding = (r == null || adding) && (search.hasFocus() || resultsScroll.getVisibility() == View.VISIBLE);
@@ -1880,6 +1913,26 @@ public class MainActivity extends Activity {
     }
 
     /** whole: with all of it on the screen */
+    private void replay(java.util.function.Consumer<Playback> change) {
+        Playback p = GaugeService.replay;
+        GaugeService s = GaugeService.running;
+        if (p == null || s == null) return;
+        change.accept(p);
+        s.replayChanged();
+        showReplay(p);
+    }
+
+    private void showReplay(Playback p) {
+        final long now = SystemClock.elapsedRealtime();
+        final double at = p.at(now);
+        final int end = (int) Math.ceil(p.seconds);
+        set(replayTime, "Replay  \u00b7  " + Playback.clock(at) + " of " + Playback.clock(p.seconds));
+        set(replayRuns, p.runs(now) ? "Pause" : "Play");
+        set(replayPace, p.pace() + "x");
+        if (replaySlide.getMax() != end) replaySlide.setMax(end);
+        if (!replaySlide.isPressed()) replaySlide.setProgress((int) at);
+    }
+
     private void showTrack(boolean whole) {
         if (track != null) {
             trackName.setText(track.name.isEmpty() ? "Shared route" : track.name);

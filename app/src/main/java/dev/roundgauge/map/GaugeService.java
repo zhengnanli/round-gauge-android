@@ -68,6 +68,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     private final Map<Long, Boolean> onCard = new HashMap<>(); // null: asked, no answer yet
     private long retryAt;
     private double x, y, metersPerUnit = 0.5;
+    private int pace = 1; // of the replay, 0: paused
     private float bearing, speed;
     private boolean havePosition;
     private static volatile long gpsAt; // the last position of the GPS receiver; ms, elapsedRealtime
@@ -142,11 +143,14 @@ public class GaugeService extends Service implements GaugeLink.Listener {
             wrongWays = i == null ? 0 : i.getIntExtra(WRONG, 0);
             astray = false;
             wrongAfter = 500;
+            replay = null;
+            pace = 1;
             if (ended) lastPlace(); // at once, not after the next signal
             if (d == null) return;
             if (d.equals(ROUTE) && route == null) { demo = null; return; }
             if (d.equals(ROUTE)) preview = false;
             try { drive = d.equals(ROUTE) ? new DemoDrive(route, demoSpeed) : d.startsWith(REPLAY) ? new DemoDrive(Drives.read(new File(Drives.folder(this), d.substring(REPLAY.length()))).points) : new DemoDrive(getAssets().open(d + ".txt")); } catch (IOException e) { problem = String.valueOf(e.getMessage()); demo = null; return; }
+            if (d.startsWith(REPLAY)) replay = new Playback(drive.seconds(), demoStart);
             way.clear();
             handler.post(demoStep);
         });
@@ -156,6 +160,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
     @Override public void onDestroy() {
         running = null;
         demo = null;
+        replay = null;
         showTheme = null;
         route = null;
         stops = List.of();
@@ -255,22 +260,31 @@ public class GaugeService extends Service implements GaugeLink.Listener {
             // The newest one, but a rough one only when it is much newer
             if (o != null && (l == null || o.getElapsedRealtimeMillis() > l.getElapsedRealtimeMillis() + (o.getAccuracy() > l.getAccuracy() + 50 ? 300000 : 0))) l = o;
         }
-        if (demo == null) fix = l == null ? null : new Motion.Fix(l.getLatitude(), l.getLongitude(), 0, 0, null, SystemClock.elapsedRealtime());
+        if (demo == null) fix = l == null ? null : new Motion.Fix(l.getLatitude(), l.getLongitude(), 0, 0, 1, null, SystemClock.elapsedRealtime());
     }
 
     private DemoDrive drive;
+    static volatile Playback replay; // null: no drive is replayed
     private final Runnable demoStep = new Runnable() {
         @Override public void run() {
-            drive.at((SystemClock.elapsedRealtime() - demoStart) / 1000.0);
+            handler.removeCallbacks(this); // only one at a time
+            if (demo == null) return;
+            final Playback p = replay;
+            final long now = SystemClock.elapsedRealtime();
+            drive.at(p != null ? p.at(now) : (now - demoStart) / 1000.0);
+            pace = p == null ? 1 : p.runs(now) ? p.pace() : 0;
             speed = (float) drive.speed;
             bearing = (float) drive.bearing;
             accuracy = 0;
             moved(drive.latitude, drive.longitude);
-            handler.postDelayed(this, 1000);
+            handler.postDelayed(this, p == null ? 1000 : p.untilNext(now));
             Route r = route;
             if (wrongWays > 0 && !astray && !finding && r != null && r.near && r.done > wrongAfter) goAstray(r);
         }
     };
+
+    /** The driver moved the replay, or changed its speed */
+    void replayChanged() { handler.post(demoStep); }
 
     // A demo drive can leave its route, to test that a new one is found: --ei wrong 4
     private double demoSpeed;
@@ -335,7 +349,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
             latitude -= road[1] * metersPerUnit / 111195;
             longitude += road[0] * metersPerUnit / 111195 / Math.cos(Math.toRadians(latitude));
         }
-        fix = new Motion.Fix(latitude, longitude, bearing, speed, r != null && r.near ? r : null, SystemClock.elapsedRealtime());
+        fix = new Motion.Fix(latitude, longitude, bearing, speed, pace, r != null && r.near ? r : null, SystemClock.elapsedRealtime());
         if (r != null) guide(r, on);
         handler.removeCallbacks(between);
         if (fix.route != null) { place(fix.lat, fix.lon); bearing = (float) fix.bearing; handler.postDelayed(between, 200); }
@@ -1063,7 +1077,7 @@ public class GaugeService extends Service implements GaugeLink.Listener {
 
     private void sendPosition() {
         link.send(POSITION, ByteBuffer.allocate(demo == null ? 14 : 15).order(ByteOrder.LITTLE_ENDIAN).putInt((int) (x * 16)).putInt((int) (y * 16))
-                .putShort((short) (bearing * 100)).putShort((short) (Math.min(speed, 600) * 100)).putShort((short) (metersPerUnit * 10000)).put(demo == null ? new byte[0] : new byte[]{1}).array());
+                .putShort((short) (bearing * 100)).putShort((short) (Math.min(speed, 600) * 100)).putShort((short) (metersPerUnit * 10000)).put(demo == null ? new byte[0] : new byte[]{(byte) pace}).array());
     }
 
     /** The route from 500 m behind the car to 2.5 km ahead, more than the gauge shows. It fits in one Bluetooth packet. */

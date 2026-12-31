@@ -43,13 +43,19 @@ final class DemoDrive {
         return new double[]{(b[1] - a[1]) * Math.cos(Math.toRadians(a[0])) * 111320, (b[0] - a[0]) * 111320};
     }
 
+    /** Of the whole drive */
+    double seconds() {
+        double total = 0;
+        for (int i = 0; i + 1 < at.size(); i++) total += length(i) / at.get(i)[2];
+        return total;
+    }
+
     private double length(int i) { return Math.hypot(flat(i)[0], flat(i)[1]); }
 
     /** Where the car is after some seconds. */
     void at(double seconds) {
         final int legs = at.size() - 1;
-        double total = 0;
-        for (int i = 0; i < legs; i++) total += length(i) / at.get(i)[2];
+        final double total = seconds();
         seconds = again ? seconds % total : Math.min(seconds, total);
         int leg = 0;
         for (double s; leg + 1 < legs && seconds > (s = length(leg) / at.get(leg)[2]); leg++) seconds -= s;

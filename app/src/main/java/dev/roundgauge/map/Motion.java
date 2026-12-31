@@ -8,19 +8,20 @@ final class Motion {
     /** The last known position. On a route: the place on its line. Never changes, so that all threads may read it. */
     static final class Fix {
         final double lat, lon, bearing, speed; // degrees, m/s
+        final double pace;                     // of a replay: how many times faster than the clock, 0: paused
         final Route route;                     // null: none, or the car is not on it
         final double done;                     // meters on the route
         final long at;                         // ms, elapsedRealtime
-        Fix(double lat, double lon, double bearing, double speed, Route route, long at) {
+        Fix(double lat, double lon, double bearing, double speed, double pace, Route route, long at) {
             this.lat = route == null ? lat : route.onLat;
             this.lon = route == null ? lon : route.onLon;
             this.bearing = route == null ? bearing : route.onBearing;
-            this.speed = speed; this.route = route; this.done = route == null ? 0 : route.done; this.at = at;
+            this.speed = speed; this.pace = pace; this.route = route; this.done = route == null ? 0 : route.done; this.at = at;
         }
 
         /** Where the car is now, if it drives on. */
         double[] now(long time) {
-            double way = speed * Math.min(2, Math.max(0, (time - at) / 1000.0));
+            double way = speed * pace * Math.min(2, Math.max(0, (time - at) / 1000.0));
             if (route != null) return route.drawnAt(done + way);
             double b = Math.toRadians(bearing);
             return new double[]{lat + way * Math.cos(b) / 111195, lon + way * Math.sin(b) / 111195 / Math.cos(Math.toRadians(lat)), bearing};
@@ -42,7 +43,7 @@ final class Motion {
             north = east = turning = 0;
             return true;
         }
-        double b = Math.toRadians(to[2]), old = bearing, vy = fix.speed * Math.cos(b), vx = fix.speed * Math.sin(b);
+        double b = Math.toRadians(to[2]), old = bearing, v = fix.speed * fix.pace, vy = v * Math.cos(b), vx = v * Math.sin(b);
         // The goal has moved on already; look at the distance before that
         double[] s = spring(y + vy * dt, north - vy, MOVE, dt), e = spring(x + vx * dt, east - vx, MOVE, dt);
         double[] t = spring(((bearing - to[2]) % 360 + 540) % 360 - 180, turning, TURN, dt);
