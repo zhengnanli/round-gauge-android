@@ -11,8 +11,8 @@ android {
         findProperty("suffix")?.let { applicationIdSuffix = it.toString() } // -Psuffix=.test: an app beside the installed one
         minSdk = 33
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.0"
+        versionCode = 14
+        versionName = "1.4.0"
         ndk { abiFilters += (findProperty("abi") ?: "arm64-v8a").toString() } // -Pabi=x86_64: for the emulator
     }
     buildTypes {

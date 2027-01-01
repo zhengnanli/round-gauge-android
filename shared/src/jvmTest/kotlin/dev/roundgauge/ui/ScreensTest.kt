@@ -116,7 +116,7 @@ class FakeSurface(override val width: Double, override val height: Double) : Map
 
 class FakeScreen(val surface: FakeSurface, override val holes: List<DpRect> = emptyList()) : Screen {
     override val device = "phone"
-    override val version = "1.0 (15)"
+    override val version = "1.4.0 (16)"
     lateinit var control: MapControl
     var saved: Pair<String, String>? = null
     @Composable override fun Map(control: MapControl, modifier: Modifier) {
@@ -193,7 +193,7 @@ class ScreensTest {
         onNodeWithContentDescription("Close the search").performClick()
         for ((line, file, word) in listOf(
             Triple("Theme", "themes", "Catppuccin Mocha"), Triple("Offline maps", "maps", "Download a state"), Triple("Internet and privacy", "internet", "What was sent"),
-            Triple("Drives", "drives", "Record my drives"), Triple("GPS", "gps", "Height above the sea"), Triple("About the map", "about", "MapLibre"), Triple("About the app", "app", "1.0 (15)"), Triple("Pair a gauge", "pair", "Turn the gauge on"),
+            Triple("Drives", "drives", "Record my drives"), Triple("GPS", "gps", "Height above the sea"), Triple("About the map", "about", "MapLibre"), Triple("About the app", "app", "1.4.0 (16)"), Triple("Pair a gauge", "pair", "Turn the gauge on"),
         )) {
             onNodeWithContentDescription("Menu").performClick()
             onNodeWithText(line).performScrollTo().performClick()

@@ -1,6 +1,8 @@
 # Changes
 
-## Next version
+## 1.4.0 (December 31, 2026)
+
+The number is that of the gauge from now on. The Android app was 1.3.0 before, and the iPhone app too.
 
 - One app for Android and the iPhone, in one repository. It is written anew in Kotlin. The iPhone app had a repository of its own before. Settings, maps, drives and the pairing with the gauge stay after the update.
 - iPhone: it looks and works like the Android app. New there are the quick search, the names of areas on the gauge, and the demo drives. A search goes to the internet only after a tap, also with "Allowed".
