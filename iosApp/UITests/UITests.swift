@@ -35,8 +35,11 @@ final class UITests: XCTestCase {
 
     private func at(_ x: Double, _ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
 
-    /// By the beginning of its words: a line has its value behind its name
-    private func find(_ name: String) -> XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
+    /// By its words, or else by their beginning: a line can have its value behind its name
+    private func find(_ name: String) -> XCUIElement {
+        let all = app.descendants(matching: .any), same = all.matching(NSPredicate(format: "label == %@", name)).firstMatch
+        return same.exists ? same : all.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+    }
     private func there(_ name: String) -> Bool { find(name).exists }
 
     private func see(_ name: String, _ seconds: Double = 30) {
