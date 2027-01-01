@@ -180,6 +180,7 @@ class MainActivity : ComponentActivity() {
 
     private inner class PhoneScreen(private val phone: Phone) : Screen {
         override val device = "phone"
+        override val version get() = packageManager.getPackageInfo(packageName, 0).run { "$versionName ($longVersionCode)" }
         override val holes get() = this@MainActivity.holes
         override val advice get() = if (mayRest) listOf("Allow running while locked" to ::askBattery) else emptyList()
 

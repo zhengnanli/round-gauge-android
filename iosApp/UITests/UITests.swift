@@ -200,7 +200,7 @@ final class UITests: XCTestCase {
 
     func testPages() {
         start("always")
-        for (page, word) in [("Theme", "Nord"), ("Offline maps", "Download a state"), ("GPS", "Latitude"), ("Drives", "Record my drives"), ("About the map", "MapLibre")] {
+        for (page, word) in [("Theme", "Nord"), ("Offline maps", "Download a state"), ("GPS", "Latitude"), ("Drives", "Record my drives"), ("About the map", "MapLibre"), ("About the app", "Source code on GitHub")] {
             open(page)
             see(word, 10)
             picture("page-" + page.replacingOccurrences(of: " ", with: "-"))

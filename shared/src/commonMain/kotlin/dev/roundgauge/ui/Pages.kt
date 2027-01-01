@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import dev.roundgauge.COMMIT
 import dev.roundgauge.Internet
 import dev.roundgauge.LocalTime
 import dev.roundgauge.link.GaugeLink
@@ -72,6 +73,7 @@ fun Ui.Pages(page: Page, modifier: Modifier) = Column(modifier.fillMaxWidth().cl
                 Page.GPS -> Gps()
                 Page.CAR -> CarRows()
                 Page.ABOUT -> About()
+                Page.APP -> AboutApp()
             }
         }
     }
@@ -126,6 +128,7 @@ private fun Ui.Menu() {
     }
     Group("App") {
         Line("About the map", "© OpenStreetMap", opens = true) { page = Page.ABOUT }
+        Line("About the app", opens = true) { page = Page.APP }
         screen.AppLines()
     }
 }
@@ -345,4 +348,14 @@ private fun Ui.About() {
     Group("Places") { Link("© Overture Maps Foundation", "https://docs.overturemaps.org/attribution/") }
     Group("Drawn by") { Link("MapLibre", "https://maplibre.org") }
     Group(null, "Your position goes to the gauge. What goes to the internet, and when, is on the page \"Internet and privacy\".") { Link("Report a fault in the map", "https://www.openstreetmap.org/fixthemap") }
+}
+
+@Composable
+private fun Ui.AboutApp() {
+    val open = LocalUriHandler.current
+    Group("Round Gauge") {
+        Line("Version", screen.version)
+        if (COMMIT.isNotEmpty()) Line("Commit", COMMIT)
+        Line("Source code on GitHub", opens = true) { open.openUri("https://github.com/zhengnanli/round-gauge-companion") }
+    }
 }

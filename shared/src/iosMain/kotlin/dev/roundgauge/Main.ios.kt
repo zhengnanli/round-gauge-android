@@ -49,6 +49,7 @@ import platform.CoreGraphics.CGContextRelease
 import platform.CoreGraphics.CGImageAlphaInfo
 import platform.CoreGraphics.CGImageRelease
 import platform.CoreGraphics.kCGBitmapByteOrder32Little
+import platform.Foundation.NSBundle
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSTemporaryDirectory
@@ -153,6 +154,7 @@ fun image(p: Picture): UIImage? {
 private class PhoneScreen(private val phone: Phone) : Screen {
     private var hole by mutableStateOf<Hole?>(null)
     override val device = "iPhone"
+    override val version = listOf("CFBundleShortVersionString", "CFBundleVersion").map { NSBundle.mainBundle.objectForInfoDictionaryKey(it) }.let { (name, build) -> "$name ($build)" }
     override val holes get() = listOfNotNull(hole?.let { DpRect(it.left.dp, it.top.dp, it.right.dp, it.bottom.dp) })
     override val advice get() = listOfNotNull(phone.locator.hint?.let { it to { open(UIApplicationOpenSettingsURLString) } })
 

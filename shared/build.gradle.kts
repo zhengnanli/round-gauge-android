@@ -6,6 +6,20 @@ plugins {
     alias(libs.plugins.android.library)
 }
 
+/** Writes the commit for the page "About the app". "-dirty": with changes that are in no commit */
+abstract class CommitFile : DefaultTask() {
+    @get:Input abstract val commit: Property<String>
+    @get:OutputDirectory abstract val folder: DirectoryProperty
+    @TaskAction fun write() = folder.file("Commit.kt").get().asFile.writeText("package dev.roundgauge\n\ninternal const val COMMIT = \"${commit.get()}\"\n")
+}
+val commitFile = tasks.register<CommitFile>("commitFile") {
+    commit = providers.exec {
+        commandLine("git", "describe", "--always", "--dirty", "--exclude", "*") // without the tags
+        isIgnoreExitValue = true // the source without its Git: empty
+    }.standardOutput.asText.map { it.trim() }
+    folder = layout.buildDirectory.dir("generated/commit")
+}
+
 kotlin {
     android {
         namespace = "dev.roundgauge.shared"
@@ -24,6 +38,7 @@ kotlin {
     compilerOptions { freeCompilerArgs.add("-Xexpect-actual-classes") }
 
     sourceSets {
+        commonMain { kotlin.srcDir(commitFile) }
         commonMain.dependencies {
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)

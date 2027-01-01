@@ -47,6 +47,7 @@ import org.jetbrains.compose.resources.decodeToImageBitmap
 /** What each phone has in its own way on the screen */
 interface Screen {
     val device: String // what the driver calls it
+    val version: String // of the app
     val holes: List<DpRect> get() = emptyList() // the cameras in the screen, while the phone lies on its side
     val advice: List<Pair<String, () -> Unit>> get() = emptyList() // what the driver should change in the settings of the phone
 
@@ -64,7 +65,7 @@ interface Screen {
 
 enum class Page(val title: String, val up: Page? = null) {
     MENU("Menu"), PAIR("Pair a gauge", MENU), THEME("Theme", MENU), MAPS("Offline maps", MENU), STATES("Download a state", MAPS), INTERNET("Internet and privacy", MENU),
-    DRIVES("Drives", MENU), GPS("GPS", MENU), CAR("Readings of the car", MENU), ABOUT("About the map", MENU)
+    DRIVES("Drives", MENU), GPS("GPS", MENU), CAR("Readings of the car", MENU), ABOUT("About the map", MENU), APP("About the app", MENU)
 }
 
 /** What the driver does on the screen now */
