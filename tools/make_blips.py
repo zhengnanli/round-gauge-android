@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draw the markers of the map from the Maki icons in tools/blips (needs rsvg-convert, Pillow).
 
-Writes app/src/main/assets/blips/*.png. tools/make_blips.py of the gauge draws the same signs for its screen.
+Writes shared/src/commonMain/composeResources/files/blips/*.png. tools/make_blips.py of the gauge draws the same signs for its screen.
 """
 import io
 import subprocess
@@ -10,7 +10,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
-# In the order of TileEncoder.java and of the gauge: the later ones are more important. The home is not in the tiles.
+# In the order of TileEncoder.kt and of the gauge: the later ones are more important. The home is not in the tiles.
 BLIPS = [("parking", "parking", "5B6EA8"), ("school", "school", "8E6BD8"), ("shop", "shop", "C060D0"), ("sight", "attraction", "E0559A"),
          ("bar", "bar", "B0489E"), ("cafe", "cafe", "B9774A"), ("food", "restaurant", "F2703C"), ("lodging", "lodging", "5F7BEA"),
          ("car", "car-repair", "7A8394"), ("grocery", "grocery", "3FA66B"), ("pharmacy", "pharmacy", "20A79B"),
@@ -44,7 +44,7 @@ def marker(icon, color):
     return out
 
 
-folder = ROOT / "app/src/main/assets/blips"
+folder = ROOT / "shared/src/commonMain/composeResources/files/blips"
 folder.mkdir(parents=True, exist_ok=True)
 for name, icon, color in BLIPS:
     marker(icon, color).save(folder / f"{name}.png", optimize=True)

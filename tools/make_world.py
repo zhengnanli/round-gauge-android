@@ -10,7 +10,7 @@ import struct
 import sys
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent.parent / "app/src/main/assets/world.json"
+OUT = Path(__file__).resolve().parent.parent / "shared/src/commonMain/composeResources/files/world.json"
 WANT = {  # kind: table, condition
     "water": [("ne_50m_ocean", "1"), ("ne_50m_lakes", "1")],
     "road": [("ne_10m_roads", "type = 'Major Highway'")],

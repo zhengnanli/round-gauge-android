@@ -13,12 +13,11 @@ pluginManagement {
 }
 
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
         mavenCentral()
     }
 }
 
-rootProject.name = "round-gauge-android"
-include(":app")
+rootProject.name = "round-gauge-companion"
+include(":shared", ":androidApp")

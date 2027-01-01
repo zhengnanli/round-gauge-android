@@ -15,7 +15,7 @@ FAST, SLOW, BRAKE = 14, 6, 30  # m/s, m/s, meters before and after a corner
 # Latitude, longitude and direction in the middle of blocks: a corner of a divided road may be on the wrong side
 STOPS = [(37.80042, -122.43225, 260), (37.79974, -122.43760, 260), (37.80300, -122.44350, 350), (37.80600, -122.43900, 90),
          (37.80300, -122.43140, 170), (37.80042, -122.43225, 260)]
-OUT = Path(__file__).resolve().parent.parent / "app/src/main/assets/san_francisco.txt"
+OUT = Path(__file__).resolve().parent.parent / "shared/src/commonMain/composeResources/files/san_francisco.txt"
 
 
 def meters(a, b):
