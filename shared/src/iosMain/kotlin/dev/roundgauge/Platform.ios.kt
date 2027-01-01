@@ -47,8 +47,9 @@ actual val usesMiles get() = NSLocale.currentLocale.countryCode in setOf("US", "
 private fun folder(kind: ULong) = (NSSearchPathForDirectoriesInDomains(kind, NSUserDomainMask, true).first() as String).toPath()
 actual val privateFiles: Path get() = folder(NSApplicationSupportDirectory)
 
+@OptIn(BetaInteropApi::class)
 actual fun log(text: String) {
-    NSLog("%@", text)
+    NSLog("%@", NSString.create(string = text)) // a String of Kotlin would go there as C characters, and end the app
     LogFile.add(text)
 }
 
