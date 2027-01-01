@@ -2,7 +2,7 @@
 
 # Round Gauge Companion
 
-**An offline map with turn-by-turn navigation for Android and iPhone, and the companion of the [Round Gauge](https://github.com/zhengnanli/round-gauge).**
+**A private offline map with turn-by-turn navigation, for Android and iPhone. No account, no ads, no tracking.**
 
 ![License: MIT](https://img.shields.io/badge/license-MIT-ff4fa3)
 ![Android 13+](https://img.shields.io/badge/Android-13%2B-12a5b8)
@@ -17,8 +17,12 @@
 
 </div>
 
-The app works alone as a navigator. With a [Round Gauge](https://github.com/zhengnanli/round-gauge), a round screen beside the air vent, it also
-sends the position over Bluetooth, so that the gauge can draw its own map.
+The app is a complete navigator by itself, and needs no other device. With [map files](#maps) on the phone, the map, the search, the routes and the
+voice work without the internet. From the start, the app asks before it sends anything, and a page in the menu lists what was sent, when, and to
+which server. It can also be set to send nothing. See [Privacy](#privacy).
+
+It is also the companion of the [Round Gauge](https://github.com/zhengnanli/round-gauge), a round screen beside the air vent. It sends the position
+over Bluetooth, so that the gauge can draw its own map.
 
 Both phones have the same app, written in Kotlin. Where iOS or Android does not allow something, the list below says so.
 
