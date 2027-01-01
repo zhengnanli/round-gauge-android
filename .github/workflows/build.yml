@@ -30,7 +30,6 @@ jobs:
 
   # An app without a signature: the tool that installs it signs it
   ipa:
-    needs: test
     runs-on: macos-26
     timeout-minutes: 45
     steps:
