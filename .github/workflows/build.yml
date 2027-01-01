@@ -58,7 +58,6 @@ jobs:
   # The shared tests on iOS, and the whole app in the simulator, which has no Bluetooth
   simulator:
     if: github.event_name == 'workflow_dispatch' && inputs.simulator
-    needs: test
     runs-on: macos-26
     timeout-minutes: 60
     env:
@@ -105,6 +104,9 @@ jobs:
           sleep 12
           xcrun simctl io "$phone" screenshot iosApp/build/pictures/file-Day.png
           cp "$data/Documents/round-gauge-log.txt" iosApp/build/pictures/
+      - name: Crash reports
+        if: failure()
+        run: cp ~/Library/Logs/DiagnosticReports/RoundGauge* iosApp/build/pictures/ || echo none
       - name: Without permission the app has no connection
         run: |
           cut -d, -f1-3 iosApp/build/pictures/net.txt | sort | uniq -c
