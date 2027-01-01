@@ -30,7 +30,7 @@ final class MapView: NSObject, MapOfPhone, MLNMapViewDelegate, UIGestureRecogniz
         center.addObserver(self, selector: #selector(run), name: UIApplication.willEnterForegroundNotification, object: nil)
     }
 
-    func open(events: MapSurfaceEvents) {
+    func hear(events: MapSurfaceEvents) {
         self.events = events
         run()
     }

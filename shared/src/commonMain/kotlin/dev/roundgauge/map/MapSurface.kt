@@ -21,7 +21,7 @@ interface MapSurface {
     val middle: Spot
     val area: Squares
     val pictures: Long // that the map has drawn
-    fun open(events: Events)
+    fun hear(events: Events)
     fun style(json: String)
     fun picture(name: String, picture: Picture)
     fun put(source: String, json: String) // GeoJSON

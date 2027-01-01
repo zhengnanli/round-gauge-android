@@ -98,7 +98,7 @@ class FakeSurface(override val width: Double, override val height: Double) : Map
     override var middle = MapSurface.Spot(39.5, -98.35)
     override val area get() = Squares(middle.lat - 0.02, middle.lon - 0.02, middle.lat + 0.02, middle.lon + 0.02)
     override val pictures = 0L
-    override fun open(events: MapSurface.Events) { this.events = events }
+    override fun hear(events: MapSurface.Events) { this.events = events }
     override fun style(json: String) { style = json; events.styled() }
     override fun picture(name: String, picture: Picture) { }
     override fun put(source: String, json: String) { put[source] = json }

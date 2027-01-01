@@ -41,7 +41,7 @@ class MapLibreSurface(private val activity: Activity, private val view: MapView,
     override var pictures = 0L; private set
 
     @SuppressLint("ClickableViewAccessibility") // the taps go on to the map
-    override fun open(events: MapSurface.Events) {
+    override fun hear(events: MapSurface.Events) {
         this.events = events
         map.uiSettings.run {
             isCompassEnabled = false

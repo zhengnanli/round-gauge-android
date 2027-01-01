@@ -52,7 +52,7 @@ class MapControl(private val model: Model, private val scope: CoroutineScope, pr
     fun open(s: MapSurface) {
         surface = s
         styled = false
-        s.open(this)
+        s.hear(this)
         s.jump(39.5, -98.35, 3.0, 0.0)
         room(wide, left, right)
         wanted = null

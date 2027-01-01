@@ -44,14 +44,14 @@ private struct Screens: UIViewControllerRepresentable {
 /// What the Kotlin code asks for
 private final class Parts: NSObject, SwiftParts {
     let roads: Roads = ValhallaRoads()
-    private let card = TurnCard()
+    private let lockScreen = TurnCard()
 
     func map(hole: @escaping (Hole?) -> Void) -> MapOfPhone { MapView(hole: hole) }
 
     func paste(take: @escaping (String) -> Void) -> UIView { PasteButton(take) }
 
     func card(turn: Turn?) {
-        card.show(turn.map { .init(arrow: Int($0.arrow), distance: $0.distance, street: $0.street, exit: $0.exit, time: $0.time, arrival: $0.arrival, panel: $0.panel, ink: $0.ink, soft: $0.soft) }, goal: turn?.goal ?? "")
+        lockScreen.show(turn.map { .init(arrow: Int($0.arrow), distance: $0.distance, street: $0.street, exit: $0.exit, time: $0.time, arrival: $0.arrival, panel: $0.panel, ink: $0.ink, soft: $0.soft) }, goal: turn?.goal ?? "")
     }
 }
 
