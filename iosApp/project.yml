@@ -1,0 +1,110 @@
+# XcodeGen makes RoundGauge.xcodeproj from this file: "xcodegen generate"
+name: RoundGauge
+options:
+  deploymentTarget:
+    iOS: "16.4"
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "15"
+packages:
+  MapLibre:
+    url: https://github.com/maplibre/maplibre-gl-native-distribution
+    exactVersion: 7.1.0
+  ValhallaModels: # its settings; the version that ValhallaMobile takes
+    url: https://github.com/Rallista/valhalla-openapi-models-swift
+    minorVersion: 0.6.0
+  ValhallaMobile:
+    url: https://github.com/Rallista/valhalla-mobile
+    exactVersion: 0.6.6
+targets:
+  RoundGauge:
+    type: application
+    platform: iOS
+    sources: [App]
+    preBuildScripts:
+      - name: Kotlin
+        script: cd "$SRCROOT/.." && ./gradlew :shared:embedAndSignAppleFrameworkForXcode
+        basedOnDependencyAnalysis: false
+    dependencies:
+      - package: MapLibre
+      - package: ValhallaMobile
+        product: Valhalla
+      - package: ValhallaModels
+        product: ValhallaConfigModels
+      - target: TripWidget
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.roundgauge.ios
+        PRODUCT_NAME: RoundGauge
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_USER_SCRIPT_SANDBOXING: false # Gradle writes outside of the folder of Xcode
+        FRAMEWORK_SEARCH_PATHS: $(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)
+        OTHER_LDFLAGS: -framework Shared -lsqlite3
+    info:
+      path: build/Info.plist
+      properties:
+        CFBundleDisplayName: Round Gauge
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        # Places from other apps
+        CFBundleURLTypes:
+          - CFBundleURLName: dev.roundgauge.ios.place
+            CFBundleURLSchemes: [geo]
+        # The Files app shows the folder with the maps
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        # The card with the next turn
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
+        UIBackgroundModes: [location, bluetooth-central, audio]
+        # 120 pictures a second while a finger moves the map
+        CADisableMinimumFrameDurationOnPhone: true
+        NSBluetoothAlwaysUsageDescription: The app sends your position to the Round Gauge over Bluetooth.
+        NSLocationWhenInUseUsageDescription: The gauge shows your position on its map.
+        NSLocationAlwaysAndWhenInUseUsageDescription: With "Always", the app starts to send your position when the gauge turns on, also while the iPhone is locked.
+  # The card with the next turn, on the lock screen and in the car
+  TripWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - Widget
+      - App/TripCard.swift
+      - App/TurnArrow.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.roundgauge.ios.card
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: build/TripWidget-Info.plist
+      properties:
+        CFBundleDisplayName: Round Gauge
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: RoundGauge
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.roundgauge.ios.uitests
+        GENERATE_INFOPLIST_FILE: true
+        SWIFT_VERSION: "5.0"
+schemes:
+  RoundGauge:
+    build:
+      targets:
+        RoundGauge: all
+        UITests: [test]
+    test:
+      targets: [UITests]

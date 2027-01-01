@@ -2,6 +2,10 @@
 
 ## Next version
 
+- One app for Android and the iPhone, in one repository. It is written anew in Kotlin. The iPhone app had a repository of its own before. Settings, maps, drives and the pairing with the gauge stay after the update.
+- iPhone: it looks and works like the Android app. New there are the quick search, the names of areas on the gauge, and the demo drives. A search goes to the internet only after a tap, also with "Allowed".
+- Android: a drive can be saved as CSV with the readings of the car. All maps can be deleted in the app. A damaged map file does not hide the others. A state download that stopped goes on where it was; before, it began again.
+- Both: the log has one line a minute, which tells whether the phone lets the app go on while it is locked.
 - After a missed exit of a highway the new route comes in about half the time. The app asks the roads on the phone which one the car is on. Before, it waited until the car was more than 40 m from the route. The new route begins on that road.
 - When you miss the next turn, too, the app looks for another route after 3 seconds and not after 8. With the route server it stays at 8.
 - The menu has groups of short lines, and each line shows its present value. "Set my home" and "Forget my home" are now "My home", and "On the map" is "Your car".
